@@ -113,7 +113,7 @@ SPECIES=cat python tools/eval_gt_v3.py data/gt/cat_val_eyes_gt.json
 ```
 
 消融實驗腳本（實驗 A 需 Mask2Former，實驗 B 需 Animal-Pose test 影像）：
-`tools/exp_a_animal_seg.py`、`tools/exp_a_bootstrap.py`、`tools/exp_b_eye_seg.py`、`tools/exp_b_stats.py`、`tools/gate_sweep.py`、`tools/dedup_check.py`。各腳本開頭有用法說明。
+`tools/exp_a_animal_seg.py`、`tools/exp_a_bootstrap.py`、`tools/exp_b_eye_seg.py`、`tools/exp_b_stats.py`、`tools/gate_sweep.py`、`tools/cv_k_compare.py`、`tools/gate_cv_k_compare.py`、`tools/dedup_check.py`。各腳本開頭有用法說明。
 
 ### 環境變數（`.env.example`）
 
@@ -357,7 +357,7 @@ HF 上的 `usyd-community/vitpose-plus-huge` 只有 COCO 人體 head，`dataset_
 | 無閘門 | — | COCO 471 張：翻轉 IOD 差中位 9.5%，左右錯置約 39% |
 | + 分數、解析度、正面度 ≥ 0.8 | 雙眼 kp ≥ 0.5、IOD ≥ 15 px、正面度 | 翻轉 IOD 差 **2.7%**，左右錯置 **6.3%** |
 | + 鼻 kp ≥ 0.5 | | 羊：左右錯置 3.7% → 2.5% |
-| 正面度 0.8 → **0.9** | 2-fold CV ×20 選出 | 羊：held-out precision 81.9% → 84.9%，recall 99.2% → 96.7% |
+| 正面度 0.8 → **0.9** | 2-fold CV ×20：各折選 0.85 或 0.95（約各半），取中位數 0.90 | 羊：held-out precision 81.9% → 84.9%，recall 99.2% → 96.7%；0.85–0.95 間表現相同（§7.8） |
 | + **雙眼在自身輪廓內**（v3） | 防止眼點落在另一隻臉上 | COCO 貓量測集觸發 65 隻 |
 
 信心分數**不能**判斷可見性：Animal-Pose 中 GT 看不到的眼睛，**100%** 被給了 ≥0.5 的分數。
@@ -424,6 +424,22 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
    - 加眼睛「睜開與否」分類，例如以 SAM 眼睛 mask 的長寬比或面積對 IOD² 比例判斷。
    - 對同一偵測框內出現第二張臉時拆分偵測。
    - 以上都需要新的開發資料來調，不能用這 17 張。
+
+### 7.8 交叉驗證的 K：2-fold 夠嗎？
+
+實驗 B 的設定選擇與閘門門檻都用重複 2-fold CV。這裡「訓練」只是從約 20 個候選中挑一個（沒有學習參數），約 100 隻就足以穩定估計每個候選的平均；2-fold 讓每折 held-out 最大、雜訊最小。為確認 K 不影響結論，以 4/5/10-fold 與 LOO 重跑（每次重複中每隻恰好當一次 held-out，合併計算；`tools/cv_k_compare.py`、`tools/gate_cv_k_compare.py`）：
+
+| K | 眼睛設定選擇：貓 held-out NME | 羊 held-out NME | 閘門門檻：羊 held-out precision / recall | 貓 precision / recall |
+|---|---|---|---|---|
+| 2 | 0.0618 | 0.0731 | 84.9% / 96.5% | 99.3% / 100% |
+| 4 | 0.0620 | 0.0730 | 84.7% / 96.2% | 99.4% / 100% |
+| 5 | 0.0620 | 0.0730 | 85.0% / 95.6% | 99.4% / 100% |
+| 10 | 0.0620 | 0.0730 | 84.6% / 95.3% | 99.5% / 100% |
+| LOO | 0.0623 | 0.0730 | 85.9% / 95.3% | 99.5% / 100% |
+
+- **held-out 表現與所選設定不隨 K 改變**；在全部資料上選並評估的樂觀偏差只有約 0.001 NME，挑選幾乎沒有過擬合。
+- K 只影響選擇的穩定度：貓的 `sam2_multi@0.20` 與 `samH_single@0.25` 幾乎打平，被選中比例從 2-fold 的 51% 升到 LOO 的 98%，兩者 held-out 表現相同。
+- 閘門：羊的各折選 0.85 或 0.95（幾乎打平），pipeline 的 0.90 是中位數。貓沿用羊的門檻；貓自己的最佳值是 0.70，但在 Animal-Pose 貓上兩者只差 196 隻中的 2 隻（recall 99.0% vs 100%）。
 
 ## 8. 構思整理
 
@@ -519,7 +535,7 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 │   ├── eval_gt_v3.py        # 最終測試評估
 │   ├── make_ids.py, download_coco_images.py, coco_animal_stats.py
 │   ├── convert_ap10k.py     # AP-10K head 轉 transformers
-│   ├── exp_a_*.py, exp_b_*.py, gate_sweep.py, dedup_check.py
+│   ├── exp_a_*.py, exp_b_*.py, gate_sweep.py, cv_k_compare.py, gate_cv_k_compare.py, dedup_check.py
 │   └── make_arch_fig.py, make_comparison_figs.py, make_eye_compare_fig.py
 ├── scripts/                 # download_models.sh、prepare_coco.sh
 ├── configs/cat_exclusions.json
