@@ -37,7 +37,7 @@ GitHub：<https://github.com/xup6YJ/eyecatch>
 
 ![architecture](docs/architecture.png)
 
-Mermaid 版本與各函式對應見 [docs/architecture.md](docs/architecture.md)。
+由左到右 5 步，每步的縮圖是 pipeline 對同一張 COCO 照片的實際輸出，下方標出對應的題號。各步驟的門檻、Mermaid 細節版與函式對應見 [docs/architecture.md](docs/architecture.md)。
 
 ## 4. 本地執行
 
