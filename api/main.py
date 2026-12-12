@@ -15,6 +15,13 @@ from pydantic import BaseModel
 from fastapi.security import APIKeyHeader, HTTPBasic, HTTPBasicCredentials
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+import torch  # noqa: E402
+if not torch.cuda.is_available():  # 沒有 GPU 就不啟動 (pipeline 以 CUDA 執行; 見 README「系統需求」)
+    raise SystemExit("\n錯誤：找不到可用的 NVIDIA GPU，EyeCatch 無法執行。\n"
+                     "ERROR: no usable NVIDIA GPU found. EyeCatch requires a CUDA GPU.\n"
+                     "請確認 nvidia-smi 可執行；Docker 需安裝 NVIDIA Container Toolkit 並以 --gpus all 啟動。\n")
+
 import pipeline as P  # noqa: E402  (載入 YOLO / ViTPose / SAM2, 約數十秒)
 
 API_USER = os.environ.get("API_USER", "demo")

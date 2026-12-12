@@ -2,6 +2,25 @@
 
 GitHub：<https://github.com/xup6YJ/eyecatch>
 
+## 快速開始（3 步驟）
+
+> 需求：Linux、**NVIDIA GPU**（顯示記憶體 ≥ 8 GB；實測約 5 GB）、Docker 與 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)、約 12 GB 磁碟空間（映像 7.3 GB + 模型 3 GB）。
+
+```bash
+git clone https://github.com/xup6YJ/eyecatch.git && cd eyecatch
+docker compose up --build
+```
+
+看到 `Application startup complete` 後，用瀏覽器開啟 **<http://localhost:8000/>**，以測試帳號登入：
+
+| 帳號 | 密碼 |
+|---|---|
+| `demo` | `eyecatch-demo` |
+
+- 第一次啟動會**自動下載模型**（約 3 GB 到 `./models`，需數分鐘），之後啟動不會再下載。
+- 沒有 GPU 時會直接顯示錯誤並停止（見 [§5 疑難排解](#5-docker-部署)）。
+- API 文件：<http://localhost:8000/docs>；可用 `samples/images/` 的圖片測試。
+
 ## 1. 專案介紹
 
 這個專案把影像分割模型的輸出用在**量測**（metrology）上：
@@ -39,29 +58,37 @@ GitHub：<https://github.com/xup6YJ/eyecatch>
 
 Mermaid 版本與各函式對應見 [docs/architecture.md](docs/architecture.md)。
 
-## 4. 本地執行
+## 4. 本地執行（不使用 Docker）
 
-需要 NVIDIA GPU（於 RTX 4090 上驗證，推論約 135 ms/張）。
+**系統需求**：Linux、NVIDIA GPU（顯示記憶體 ≥ 8 GB，實測約 5 GB；於 RTX 4090 驗證，推論約 135 ms/張）、CUDA 12.1 驅動、Python 3.11。**沒有 GPU 時程式會顯示錯誤並停止**，不支援 CPU 執行。
 
+**步驟 1：取得程式碼**
 ```bash
 git clone https://github.com/xup6YJ/eyecatch.git && cd eyecatch
+```
 
-# 1) 環境
+**步驟 2：建立 Python 環境**
+```bash
 python3.11 -m venv env && source env/bin/activate
 pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu121
 pip install -r requirements.txt
-cp .env.example .env            # 視需要修改
+cp .env.example .env            # 可在 .env 修改帳號密碼等設定（見下方環境變數表）
+```
 
-# 2) 下載模型權重到 ./models（YOLO11x-seg、SAM 2.1-L、ViTPose++-H AP-10K 轉檔）
-export HF_HOME=$PWD/.cache/hf
+**步驟 3：下載模型**（約 3 GB 到 `./models`；只需執行一次）
+```bash
 bash scripts/download_models.sh
-export HF_HUB_OFFLINE=1
+```
 
-# 3a) 快速測試：對 samples/images 的 5 張 COCO val 圖執行 → CSV + 視覺化
-python tools/run_folder.py samples/images outputs/demo
-
-# 3b) 啟動 API
+**步驟 4：啟動服務**
+```bash
 uvicorn api.main:app --host 0.0.0.0 --port 8000
+```
+看到 `Application startup complete` 後開啟 <http://localhost:8000/>，以 `demo` / `eyecatch-demo` 登入。
+
+**（選用）不開服務，直接批次處理一個資料夾** → 每隻 / 每對的 CSV 與標註圖：
+```bash
+python tools/run_folder.py samples/images outputs/demo
 ```
 
 ### 重現完整實驗（需要 COCO）
@@ -102,20 +129,38 @@ SPECIES=cat python tools/eval_gt_v3.py data/gt/cat_val_eyes_gt.json
 
 ## 5. Docker 部署
 
-權重**不打包**進映像，以 volume 掛載 `./models`（先在主機執行 `bash scripts/download_models.sh`）。需要 NVIDIA Container Toolkit。
+映像只包含程式碼、腳本與 `samples/`（5 張範例圖與 CSV），**不含**資料集、模型權重或實驗輸出。模型放在主機的 `./models`（以 volume 掛載），容器**第一次啟動時自動下載**。
 
+**啟動流程**（`scripts/docker-entrypoint.sh`）：
+1. 檢查 GPU：沒有可用的 NVIDIA GPU → 顯示錯誤並停止（不會先下載模型）。
+2. 檢查 `./models`：缺少任何模型 → 自動執行 `scripts/download_models.sh`（約 3 GB）。
+3. 載入模型並啟動 API（約 30 秒）。
+
+**常用指令**
+
+| 目的 | 指令 |
+|---|---|
+| 建置並啟動（前景，可看到下載與啟動訊息） | `docker compose up --build` |
+| 背景啟動 | `docker compose up -d --build` |
+| 查看紀錄 | `docker compose logs -f eyecatch-api` |
+| 停止 | `docker compose down` |
+| 修改設定（帳號密碼等） | `cp .env.example .env`，編輯後重新 `docker compose up` |
+
+不使用 compose 的等效指令：
 ```bash
-cp .env.example .env
-bash scripts/download_models.sh            # 產生 ./models
-docker compose up -d --build               # 建置並啟動（port 8000）
-docker compose logs -f eyecatch-api        # 模型載入約 30–60 秒
-
-# 不用 compose：
 docker build -t eyecatch:v3 .
-docker run --gpus all -p 8000:8000 --env-file .env -v $PWD/models:/app/models:ro eyecatch:v3
+docker run --gpus all -p 8000:8000 -v $PWD/models:/app/models eyecatch:v3
+# 有 .env 時加上 --env-file .env
 ```
 
-映像只包含程式碼、下載腳本、`samples/`（5 張範例圖與 CSV），不含資料集、權重或實驗輸出。
+**疑難排解**
+
+| 訊息 | 原因與處理 |
+|---|---|
+| `錯誤：找不到可用的 NVIDIA GPU` | 主機沒有 GPU，或沒有用 `--gpus all` 啟動。本專案需要 CUDA GPU。 |
+| `could not select device driver "nvidia" with capabilities: [[gpu]]` | 主機未安裝 NVIDIA Container Toolkit（Docker 本身的錯誤，發生在容器啟動前）。 |
+| 開啟 <http://localhost:8000/> 無法連線 | 服務尚未啟動完成：第一次需等模型下載，之後約 30 秒；以 `docker compose logs -f` 確認出現 `Application startup complete`。 |
+| 模型下載中斷 | 重新 `docker compose up` 即可，已下載完成的檔案會略過。 |
 
 ## 6. API 文件與測試帳號
 

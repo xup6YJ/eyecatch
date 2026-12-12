@@ -1,5 +1,6 @@
 # EyeCatch API (pipeline v3) — GPU 推論映像
-# 權重不打包進映像: 以 volume 掛載 ./models (先執行 scripts/download_models.sh)
+# 權重不打包進映像: 以 volume 掛載 ./models；容器第一次啟動時自動下載 (scripts/docker-entrypoint.sh)
+# 沒有 GPU 時啟動即顯示錯誤並停止
 FROM pytorch/pytorch:2.4.1-cuda12.1-cudnn9-runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
@@ -22,6 +23,6 @@ COPY scripts/ scripts/
 COPY samples/ samples/
 
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=180s \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=900s \
     CMD curl -fs http://localhost:8000/health || exit 1
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["bash", "scripts/docker-entrypoint.sh"]

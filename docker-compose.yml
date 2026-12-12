@@ -10,8 +10,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./models:/app/models:ro          # scripts/download_models.sh 下載的權重
-      - ./outputs:/app/outputs           # pipeline import 時會建立輸出資料夾
+      - ./models:/app/models             # 第一次啟動自動下載到這裡，之後重用
     deploy:
       resources:
         reservations:
@@ -19,4 +18,4 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    restart: unless-stopped
+    restart: "no"                        # 沒有 GPU 時直接停止，不重複重啟
