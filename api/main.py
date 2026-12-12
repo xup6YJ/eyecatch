@@ -1,15 +1,17 @@
 """EyeCatch REST API — 包裝 pipeline.py (v3)
 
 啟動:  uvicorn api.main:app --host 0.0.0.0 --port 8000
-文件:  http://localhost:8000/docs  (Swagger UI)
-驗證:  HTTP Basic (API_USER / API_PASSWORD) 或 header `X-API-Key: <API_KEY>`
+頁面:  http://localhost:8000/docs  (Swagger UI; 頁首即顯示測試帳號)
+驗證:  HTTP Basic (API_USER / API_PASSWORD); 若設定 API_KEY 則另可用 header `X-API-Key`
 設定:  SPECIES / REFINE / FLIP 等由環境變數讀取 (見 .env.example), 於 import pipeline 時生效
 """
-import os, sys, base64, secrets, tempfile, threading, time
+import os, sys, secrets, tempfile, threading, time
 from typing import Optional
 
 import cv2, numpy as np
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Security, UploadFile, status
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Security, UploadFile, status
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
 from fastapi.security import APIKeyHeader, HTTPBasic, HTTPBasicCredentials
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -19,27 +21,79 @@ API_USER = os.environ.get("API_USER", "demo")
 API_PASSWORD = os.environ.get("API_PASSWORD", "eyecatch-demo")
 API_KEY = os.environ.get("API_KEY", "")
 MAX_SIDE = int(os.environ.get("MAX_IMAGE_SIDE", "2048"))
+ZH = {"cat": "貓", "sheep": "羊", "dog": "狗"}.get(P.SPECIES, P.SPECIES)
+
+DESCRIPTION = f"""
+上傳一張有多隻**{ZH}**的照片 → 回傳每隻的**輪廓、眼睛**、**雙眼距離**，以及任兩隻之間的**右眼距離**（單位：像素）。
+
+---
+
+### 🔑 測試帳號
+| 帳號 | 密碼 |
+|---|---|
+| `{API_USER}` | `{API_PASSWORD}` |
+
+### 使用步驟
+1. 點本說明下方右側的綠色 **Authorize** 🔒，輸入上面的帳號密碼 → Authorize → Close
+2. 展開下面任一個功能 → 選一張圖片 → **Execute**
+3. 想直接**看圖** → 用「② 視覺化」；要**數字** → 用「① 量測」
+
+### 讀結果時注意
+- 左右 = **{ZH}自己的**左右（正面朝鏡頭時，牠的右眼在畫面左邊）
+- 每個距離給兩種眼睛中心：`centroid`（眼睛 mask 質心，**建議採用**）與 `kp`（keypoint）
+- `可量測 = false` 的{ZH}（側臉、太小、看不到眼睛…）**數值僅供參考**
+"""
 
 app = FastAPI(
-    title="EyeCatch API",
-    version="3.0",
-    description=("COCO 多隻動物 → 動物輪廓 / 眼睛分割 → 每隻雙眼距離 (IOD) 與兩兩右眼距離 (R–R)。\n\n"
-                 f"目前物種: **{P.SPECIES}**；左右為動物自身的解剖學左右；所有距離單位為像素。\n\n"
-                 "每個距離同時給兩種眼睛中心定義: `kp` (ViTPose keypoint) 與 `centroid` (SAM 2 眼睛 mask 質心)。\n"
-                 "`measurable=false` 的動物不應採用其量測值 (未通過可量測性閘門)。"),
+    title=f"EyeCatch：{ZH}眼睛量測 API", version="3.0", description=DESCRIPTION,
+    openapi_tags=[{"name": "功能"}, {"name": "系統"}],
+    swagger_ui_parameters={
+        "defaultModelsExpandDepth": -1,      # 隱藏底部 Schemas
+        "docExpansion": "list",
+        "tryItOutEnabled": True,             # 不用再按 Try it out
+        "displayRequestDuration": True,
+    },
 )
-_basic = HTTPBasic(auto_error=False)
+_basic = HTTPBasic(auto_error=False, description=f"測試帳號 {API_USER} / {API_PASSWORD}")
 _key = APIKeyHeader(name="X-API-Key", auto_error=False)
 _lock = threading.Lock()          # SAM2Predictor 持有影像特徵狀態, 推論需序列化
 
 
-def auth(cred: Optional[HTTPBasicCredentials] = Security(_basic), key: Optional[str] = Security(_key)):
-    if API_KEY and key and secrets.compare_digest(key, API_KEY):
-        return "api-key"
-    if cred and secrets.compare_digest(cred.username, API_USER) and secrets.compare_digest(cred.password, API_PASSWORD):
-        return cred.username
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials",
-                        headers={"WWW-Authenticate": "Basic"})
+def _check_basic(cred):
+    return bool(cred) and secrets.compare_digest(cred.username, API_USER) and secrets.compare_digest(cred.password, API_PASSWORD)
+
+
+def _deny():
+    # 刻意不回 WWW-Authenticate: Basic —— 否則瀏覽器會跳出原生登入框並快取帳密,
+    # 之後在 /docs 不按 Authorize 也會自動帶帳密, 看起來像「不用登入」。
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "未登入或帳號密碼錯誤：請先按 /docs 頁面上的 Authorize（測試帳號見頁首）")
+
+
+# 網頁登入: /v1/login 驗證帳密後發一次性 token (記憶體保存, TOKEN_TTL 秒後失效); 網頁之後以 Bearer token 呼叫
+TOKEN_TTL = int(os.environ.get("TOKEN_TTL_SEC", str(8 * 3600)))
+_tokens = {}                       # token -> (username, expiry)
+
+
+def _check_bearer(request: Request):
+    h = request.headers.get("authorization", "")
+    if not h.lower().startswith("bearer "):
+        return None
+    t = _tokens.get(h[7:].strip())
+    if t and t[1] > time.time():
+        return t[0]
+    return None
+
+
+if API_KEY:                        # 有設定 API_KEY 才在 Swagger 顯示 API Key 登入
+    def auth(request: Request, cred: Optional[HTTPBasicCredentials] = Security(_basic), key: Optional[str] = Security(_key)):
+        if key and secrets.compare_digest(key, API_KEY):
+            return "api-key"
+        u = _check_bearer(request)
+        return u or (cred.username if _check_basic(cred) else _deny())
+else:
+    def auth(request: Request, cred: Optional[HTTPBasicCredentials] = Security(_basic)):
+        u = _check_bearer(request)
+        return u or (cred.username if _check_basic(cred) else _deny())
 
 
 def polygon(mask, eps_ratio=0.003):
@@ -52,6 +106,10 @@ def polygon(mask, eps_ratio=0.003):
         a = cv2.approxPolyDP(c, eps_ratio * cv2.arcLength(c, True), True)
         out.append(a.reshape(-1, 2).tolist())
     return out
+
+
+def r1(v):
+    return None if v is None else round(float(v), 1)
 
 
 def animal_json(i, a, per):
@@ -67,31 +125,71 @@ def animal_json(i, a, per):
                 IOD_px=dict(kp=per["IOD_kp_px"], centroid=per["IOD_centroid_px"]))
 
 
-@app.get("/health", tags=["system"])
-def health():
-    return dict(status="ok", species=P.SPECIES, refine=P.REFINE, eye_box_half_iod=P.EYE_HALF,
-                det_conf=P.DET_CONF, device=P.DEV)
-
-
-@app.post("/v1/measure", tags=["measure"], dependencies=[Depends(auth)])
-async def measure(image: UploadFile = File(..., description="JPEG / PNG 影像"),
-                  vis: bool = Query(False, description="回傳 base64 JPEG 視覺化"),
-                  flip_check: bool = Query(False, description="同時做水平翻轉一致性檢查 (時間約 ×2)")):
-    buf = np.frombuffer(await image.read(), np.uint8)
-    bgr = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+async def _read(image: UploadFile):
+    bgr = cv2.imdecode(np.frombuffer(await image.read(), np.uint8), cv2.IMREAD_COLOR)
     if bgr is None:
-        raise HTTPException(400, "cannot decode image")
+        raise HTTPException(400, "無法讀取圖片（請上傳 JPEG / PNG）")
+    if max(bgr.shape[:2]) > MAX_SIDE:
+        raise HTTPException(413, f"圖片邊長超過 {MAX_SIDE}px")
+    return bgr
+
+
+IMG = File(..., description="照片（JPEG / PNG）")
+
+
+class Login(BaseModel):
+    username: str
+    password: str
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    """網頁介面: 登入頁 → 上傳量測頁 (api/static/index.html)"""
+    return FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "index.html"))
+
+
+@app.get("/v1/ui-config", include_in_schema=False)
+def ui_config():
+    """登入頁要顯示的提示 (測試帳號與物種)"""
+    return dict(species=P.SPECIES, species_zh=ZH, demo_user=API_USER, demo_password=API_PASSWORD)
+
+
+@app.post("/v1/login", include_in_schema=False)
+def login(body: Login):
+    if not (secrets.compare_digest(body.username, API_USER) and secrets.compare_digest(body.password, API_PASSWORD)):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "帳號或密碼錯誤")
+    now = time.time()
+    for k in [k for k, v in _tokens.items() if v[1] < now]:
+        del _tokens[k]
+    tok = secrets.token_urlsafe(32)
+    _tokens[tok] = (body.username, now + TOKEN_TTL)
+    return dict(token=tok, expires_in=TOKEN_TTL)
+
+
+@app.post("/v1/measure", tags=["功能"], dependencies=[Depends(auth)],
+          summary="① 量測：上傳照片 → 雙眼距離、右眼距離（JSON）",
+          description="回傳最上方的 `摘要` 是可直接閱讀的結果；`animals` / `right_eye_pairs` 為完整細節"
+                      "（輪廓多邊形、眼睛框、keypoint 與質心座標、閘門各條件）。")
+async def measure(image: UploadFile = IMG,
+                  flip_check: bool = Query(False, description="進階：同時做水平翻轉一致性檢查（時間約 ×2）")):
+    bgr = await _read(image)
     H, W = bgr.shape[:2]
-    if max(H, W) > MAX_SIDE:
-        raise HTTPException(413, f"image side > {MAX_SIDE}px")
     t0 = time.perf_counter()
     with _lock:
         animals = P.process(bgr)
         per, pairs = P.measure(animals)
         fc = P.flip_check(animals, P.process(np.ascontiguousarray(bgr[:, ::-1])), W) if flip_check else None
-    res = dict(image=dict(width=W, height=H, filename=image.filename), species=P.SPECIES,
+    summary = {
+        f"{ZH}的數量": len(animals),
+        "每隻雙眼距離_px": [{"編號": i, "可量測": a["measurable"], "質心": r1(per[i]["IOD_centroid_px"]),
+                          "keypoint": r1(per[i]["IOD_kp_px"])} for i, a in enumerate(animals)],
+        "兩兩右眼距離_px": [{"配對": f"#{p['a']} – #{p['b']}", "兩隻皆可量測": p["both_measurable"],
+                          "質心": r1(p["RR_centroid_px"]), "keypoint": r1(p["RR_kp_px"])} for p in pairs],
+    }
+    res = dict(摘要=summary,
+               image=dict(width=W, height=H, filename=image.filename), species=P.SPECIES,
                conventions=dict(units="pixel", left_right="anatomical (animal's own)",
-                                eye_center_definitions=["kp", "centroid"]),
+                                eye_center_definitions=["centroid (recommended)", "kp"]),
                n_animals=len(animals),
                animals=[animal_json(i, a, per[i]) for i, a in enumerate(animals)],
                right_eye_pairs=[dict(a=p["a"], b=p["b"], both_measurable=p["both_measurable"],
@@ -99,8 +197,26 @@ async def measure(image: UploadFile = File(..., description="JPEG / PNG 影像")
                time_ms=round(1000 * (time.perf_counter() - t0), 1))
     if fc is not None:
         res["flip_check"] = fc
-    if vis:
-        with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
-            P.draw(bgr, animals, per, pairs, f.name)
-            res["visualization_jpeg_base64"] = base64.b64encode(open(f.name, "rb").read()).decode()
     return res
+
+
+@app.post("/v1/visualize", tags=["功能"], dependencies=[Depends(auth)],
+          summary="② 視覺化：上傳照片 → 直接回傳標註好的圖片",
+          description=f"圖上會畫出每隻{ZH}的輪廓、眼睛（黃 = 右眼、洋紅 = 左眼）、雙眼距離與右眼連線；"
+                      "標籤格式為 `keypoint / 質心`。灰色眼睛 = 未通過可量測性檢查。",
+          response_class=Response, responses={200: {"content": {"image/jpeg": {}}, "description": "標註後的 JPEG"}})
+async def visualize(image: UploadFile = IMG):
+    bgr = await _read(image)
+    with _lock:
+        animals = P.process(bgr)
+        per, pairs = P.measure(animals)
+    with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
+        P.draw(bgr, animals, per, pairs, f.name)
+        data = open(f.name, "rb").read()
+    return Response(data, media_type="image/jpeg")
+
+
+@app.get("/health", tags=["系統"], summary="服務狀態（不需登入）")
+def health():
+    return dict(status="ok", species=P.SPECIES, refine=P.REFINE, eye_box_half_iod=P.EYE_HALF,
+                det_conf=P.DET_CONF, device=P.DEV)

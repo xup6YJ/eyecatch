@@ -119,26 +119,44 @@ docker run --gpus all -p 8000:8000 --env-file .env -v $PWD/models:/app/models:ro
 
 ## 6. API 文件與測試帳號
 
-- **Swagger UI：<http://localhost:8000/docs>**（ReDoc：`/redoc`，OpenAPI JSON：`/openapi.json`）
-- **測試帳號**（HTTP Basic）：帳號 `demo`，密碼 `eyecatch-demo`（可在 `.env` 修改）。
-- 也可以在 `.env` 設定 `API_KEY`，改用 header `X-API-Key: <API_KEY>`。
+啟動服務後（`uvicorn api.main:app --port 8000` 或 `docker compose up`，載入模型約 20–30 秒）：
 
-| 方法 | 路徑 | 說明 |
+### 6.1 網頁介面（一般使用者）：<http://localhost:8000/>
+
+1. **登入頁**：頁面上直接顯示測試帳號。
+2. 登入後進入**上傳頁**：選擇或拖曳照片 → 按「開始量測」。
+3. 左邊顯示標註好的圖（輪廓、眼睛、雙眼距離、右眼連線），右邊用表格列出每隻的雙眼距離與每對的右眼距離。
+
+登入後會發一個 8 小時有效的 token（`TOKEN_TTL_SEC` 可調），之後的請求都用這個 token，瀏覽器不會記住密碼；關閉分頁或按「登出」即失效。
+
+### 6.2 API（開發者）：<http://localhost:8000/docs>
+
+- Swagger UI 頁首顯示測試帳號與使用步驟；按 **Authorize** 登入後即可在頁面上試用。
+- **測試帳號**（HTTP Basic）：帳號 `demo`，密碼 `eyecatch-demo`（可在 `.env` 的 `API_USER` / `API_PASSWORD` 修改）。設定 `API_KEY` 後也可改用 header `X-API-Key`。
+
+| 功能 | 方法與路徑 | 回傳 |
 |---|---|---|
-| GET | `/health` | 服務狀態與目前設定（不需驗證） |
-| POST | `/v1/measure` | 上傳影像（multipart 欄位 `image`）；選用參數 `vis=true` 回傳 base64 視覺化，`flip_check=true` 同時做翻轉一致性檢查 |
+| ① 量測 | `POST /v1/measure`（欄位 `image`） | JSON；最上方 `摘要` 為可直接閱讀的結果，其餘為完整細節 |
+| ② 視覺化 | `POST /v1/visualize`（欄位 `image`） | 標註好的 JPEG 圖片（在 /docs 頁面上會直接顯示） |
+| 服務狀態 | `GET /health` | 不需登入 |
 
 ```bash
-curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg \
-     "http://localhost:8000/v1/measure?vis=true"
+# ① 量測
+curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://localhost:8000/v1/measure
+# ② 視覺化（存成圖片）
+curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://localhost:8000/v1/visualize -o result.jpg
 ```
 
-回應（節錄）：
+`/v1/measure` 回應（節錄）：
 
 ```json
 {
-  "species": "cat", "n_animals": 2,
-  "conventions": {"units": "pixel", "left_right": "anatomical (animal's own)", "eye_center_definitions": ["kp", "centroid"]},
+  "摘要": {
+    "貓的數量": 2,
+    "每隻雙眼距離_px": [{"編號": 0, "可量測": true, "質心": 19.8, "keypoint": 21.3},
+                        {"編號": 1, "可量測": true, "質心": 26.1, "keypoint": 27.4}],
+    "兩兩右眼距離_px": [{"配對": "#0 – #1", "兩隻皆可量測": true, "質心": 293.6, "keypoint": 294.3}]
+  },
   "animals": [{
     "id": 0, "det_score": 0.92, "box_xyxy": [12.2, 54.6, 317.9, 470.7], "mask_source": "sam2",
     "outline": [[[x, y], "..."]],
@@ -152,8 +170,10 @@ curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg \
 }
 ```
 
+- 左右為**動物自己的**左右；單位為像素；建議採用 `centroid`（最終測試中較準，見 §7.7）。
 - `outline` 是簡化後的多邊形（`cv2.approxPolyDP`），不是完整 mask。
-- `measurable=false` 的動物未通過可量測性閘門，**不應採用其量測值**。
+- `可量測` / `measurable` 為 false 的動物未通過可量測性閘門，**不應採用其量測值**。
+- 進階參數：`/v1/measure?flip_check=true` 同時做水平翻轉一致性檢查（時間約 ×2）。
 
 ## 7. 消融實驗 (Ablation Study)
 

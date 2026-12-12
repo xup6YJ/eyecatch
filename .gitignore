@@ -20,3 +20,6 @@ outputs/
 
 # 備份
 *.bak
+
+# Claude Code 工作資料夾
+.claude/

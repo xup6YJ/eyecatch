@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EyeCatch 眼睛量測</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --ink:#1f2937; --mute:#6b7280; --line:#e5e7eb; --pri:#2563eb; --ok:#059669; --warn:#b45309; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif; background:var(--bg); color:var(--ink); }
+  .hidden { display:none !important; }
+  /* ---------- 登入 ---------- */
+  #login { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .card { background:var(--card); border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,.08); padding:32px; }
+  #login .card { width:380px; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  .sub { color:var(--mute); font-size:14px; margin:0 0 22px; }
+  .hint { background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:12px 14px; font-size:14px; margin-bottom:20px; }
+  .hint b { white-space:nowrap; font-family: ui-monospace, monospace; background:#fff; padding:1px 6px; border-radius:4px; border:1px solid #dbeafe; }
+  label { display:block; font-size:14px; margin:12px 0 6px; color:#374151; }
+  input[type=text], input[type=password] { width:100%; padding:10px 12px; border:1px solid #d1d5db; border-radius:8px; font-size:15px; }
+  input:focus { outline:2px solid #93c5fd; border-color:var(--pri); }
+  button { cursor:pointer; border:0; border-radius:8px; font-size:15px; padding:10px 16px; }
+  .btn { background:var(--pri); color:#fff; width:100%; margin-top:20px; }
+  .btn:disabled { background:#93c5fd; cursor:default; }
+  .btn2 { background:#fff; border:1px solid #d1d5db; color:var(--ink); padding:7px 12px; font-size:14px; }
+  .err { color:#dc2626; font-size:14px; min-height:20px; margin-top:10px; }
+  /* ---------- 主頁 ---------- */
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 24px; display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  header .who { color:var(--mute); font-size:14px; }
+  main { max-width:1200px; margin:24px auto; padding:0 20px; }
+  #drop { border:2px dashed #cbd5e1; border-radius:12px; background:#fff; padding:28px; text-align:center; color:var(--mute); cursor:pointer; }
+  #drop.over { border-color:var(--pri); background:#eff6ff; }
+  #drop b { color:var(--ink); }
+  .row { display:flex; gap:12px; align-items:center; margin-top:14px; flex-wrap:wrap; }
+  .row .btn { width:auto; margin:0; padding:10px 22px; }
+  .fname { color:var(--mute); font-size:14px; }
+  #result { display:grid; grid-template-columns: minmax(0,3fr) minmax(300px,2fr); gap:20px; margin-top:22px; }
+  @media (max-width: 900px) { #result { grid-template-columns: 1fr; } }
+  #result img { width:100%; border-radius:10px; display:block; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; margin-bottom:18px; }
+  th, td { padding:7px 8px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--mute); font-weight:600; }
+  .yes { color:var(--ok); font-weight:600; } .no { color:var(--warn); }
+  .dim { color:#9ca3af; }
+  .note { font-size:13px; color:var(--mute); line-height:1.6; }
+  .status { font-size:14px; color:var(--mute); }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid #cbd5e1; border-top-color:var(--pri); border-radius:50%; animation:r .8s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes r { to { transform:rotate(360deg); } }
+  footer { text-align:center; color:var(--mute); font-size:13px; margin:30px 0; }
+  a { color:var(--pri); }
+</style>
+</head>
+<body>
+
+<!-- =============== 登入頁 =============== -->
+<section id="login">
+  <div class="card">
+    <h1>EyeCatch 眼睛量測</h1>
+    <p class="sub" id="loginSub">上傳多隻動物的照片，量測雙眼距離與右眼距離</p>
+    <div class="hint"><div style="font-weight:600;margin-bottom:6px">測試帳號</div><div>帳號：<b id="hintUser">demo</b></div><div style="margin-top:4px">密碼：<b id="hintPass">eyecatch-demo</b></div></div>
+    <form id="loginForm" autocomplete="off">
+      <label for="u">帳號</label>
+      <input id="u" type="text" required>
+      <label for="p">密碼</label>
+      <input id="p" type="password" required>
+      <button class="btn" id="loginBtn" type="submit">登入</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+  </div>
+</section>
+
+<!-- =============== 上傳 / 結果頁 =============== -->
+<section id="app" class="hidden">
+  <header>
+    <h1>EyeCatch 眼睛量測</h1>
+    <span class="who" id="who"></span>
+    <button class="btn2" id="logout">登出</button>
+  </header>
+  <main>
+    <div id="drop">
+      <div><b>點這裡選擇照片</b>，或把照片拖曳進來</div>
+      <div style="margin-top:6px;font-size:13px" id="dropSub">JPEG / PNG，建議包含 2 隻以上的動物</div>
+      <input id="file" type="file" accept="image/jpeg,image/png" class="hidden">
+    </div>
+    <div class="row">
+      <button class="btn" id="run" disabled>開始量測</button>
+      <span class="fname" id="fname">尚未選擇照片</span>
+      <span class="status" id="status"></span>
+    </div>
+
+    <div id="result" class="hidden">
+      <div><img id="vis" alt="標註結果"></div>
+      <div>
+        <h2 id="iodTitle">每隻的雙眼距離（像素）</h2>
+        <table id="iodTable"><thead><tr><th>編號</th><th>可量測</th><th>質心</th><th>keypoint</th></tr></thead><tbody></tbody></table>
+        <h2>兩兩右眼距離（像素）</h2>
+        <table id="rrTable"><thead><tr><th>配對</th><th>兩隻皆可量測</th><th>質心</th><th>keypoint</th></tr></thead><tbody></tbody></table>
+        <div class="note" id="note"></div>
+      </div>
+    </div>
+  </main>
+  <footer>開發者 API 文件：<a href="/docs" target="_blank">/docs</a></footer>
+</section>
+
+<script>
+var token = sessionStorage.getItem("eyecatch_token");
+var cfg = { species_zh: "動物", demo_user: "demo", demo_password: "eyecatch-demo" };
+var chosen = null;
+var $ = function (id) { return document.getElementById(id); };
+
+// ---- 登入頁提示 (由伺服器提供, 與 .env 設定一致) ----
+fetch("/v1/ui-config").then(function (r) { return r.json(); }).then(function (c) {
+  cfg = c;
+  $("hintUser").textContent = c.demo_user;
+  $("hintPass").textContent = c.demo_password;
+  $("loginSub").textContent = "上傳多隻" + c.species_zh + "的照片，量測雙眼距離與右眼距離";
+  $("dropSub").textContent = "JPEG / PNG，建議包含 2 隻以上的" + c.species_zh;
+  $("iodTitle").textContent = "每隻" + c.species_zh + "的雙眼距離（像素）";
+}).catch(function () {});
+
+function show(loggedIn) {
+  $("login").classList.toggle("hidden", loggedIn);
+  $("app").classList.toggle("hidden", !loggedIn);
+  if (!loggedIn) $("u").focus();
+}
+
+$("loginForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+  $("loginErr").textContent = ""; $("loginBtn").disabled = true;
+  fetch("/v1/login", { method: "POST", headers: { "Content-Type": "application/json" },
+                       body: JSON.stringify({ username: $("u").value, password: $("p").value }) })
+    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (x) {
+      if (!x.ok) { $("loginErr").textContent = x.j.detail || "登入失敗"; return; }
+      token = x.j.token; sessionStorage.setItem("eyecatch_token", token);
+      sessionStorage.setItem("eyecatch_user", $("u").value);
+      $("who").textContent = "已登入：" + $("u").value;
+      $("p").value = ""; show(true);
+    })
+    .catch(function () { $("loginErr").textContent = "無法連線到伺服器"; })
+    .finally(function () { $("loginBtn").disabled = false; });
+});
+
+$("logout").addEventListener("click", function () {
+  token = null; sessionStorage.removeItem("eyecatch_token"); sessionStorage.removeItem("eyecatch_user");
+  $("result").classList.add("hidden"); show(false);
+});
+
+// ---- 選圖 ----
+function pick(f) {
+  if (!f) return;
+  if (!/^image\/(jpeg|png)$/.test(f.type)) { $("status").textContent = "請選擇 JPEG 或 PNG 圖片"; return; }
+  chosen = f; $("fname").textContent = f.name; $("run").disabled = false; $("status").textContent = "";
+}
+$("drop").addEventListener("click", function () { $("file").click(); });
+$("file").addEventListener("change", function () { pick(this.files[0]); });
+["dragenter", "dragover"].forEach(function (ev) { $("drop").addEventListener(ev, function (e) { e.preventDefault(); $("drop").classList.add("over"); }); });
+["dragleave", "drop"].forEach(function (ev) { $("drop").addEventListener(ev, function (e) { e.preventDefault(); $("drop").classList.remove("over"); }); });
+$("drop").addEventListener("drop", function (e) { pick(e.dataTransfer.files[0]); });
+
+// ---- 量測 ----
+function call(path) {
+  var fd = new FormData(); fd.append("image", chosen);
+  return fetch(path, { method: "POST", headers: { "Authorization": "Bearer " + token }, body: fd }).then(function (r) {
+    if (r.status === 401) { throw { auth: true }; }
+    if (!r.ok) { return r.json().then(function (j) { throw { msg: j.detail || ("錯誤 " + r.status) }; }); }
+    return r;
+  });
+}
+function cell(tr, text, cls) { var td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); }
+function num(v) { return v === null || v === undefined ? "—" : v.toFixed(1); }
+
+$("run").addEventListener("click", function () {
+  if (!chosen) return;
+  $("run").disabled = true;
+  $("status").innerHTML = '<span class="spin"></span>量測中…';
+  call("/v1/measure").then(function (r) { return r.json(); }).then(function (res) {
+    return call("/v1/visualize").then(function (r) { return r.blob(); }).then(function (b) {
+      var s = res["摘要"];
+      var old = $("vis").src; $("vis").src = URL.createObjectURL(b); if (old) URL.revokeObjectURL(old);
+      var tb = $("iodTable").tBodies[0]; tb.textContent = "";
+      s["每隻雙眼距離_px"].forEach(function (a) {
+        var tr = document.createElement("tr"); var d = a["可量測"] ? "" : "dim";
+        cell(tr, "#" + a["編號"]); cell(tr, a["可量測"] ? "是" : "否", a["可量測"] ? "yes" : "no");
+        cell(tr, num(a["質心"]), d); cell(tr, num(a["keypoint"]), d); tb.appendChild(tr);
+      });
+      if (!s["每隻雙眼距離_px"].length) { var tr0 = document.createElement("tr"); cell(tr0, "沒有偵測到" + cfg.species_zh); cell(tr0, ""); cell(tr0, ""); cell(tr0, ""); tb.appendChild(tr0); }
+      var tb2 = $("rrTable").tBodies[0]; tb2.textContent = "";
+      s["兩兩右眼距離_px"].forEach(function (p) {
+        var tr = document.createElement("tr"); var d = p["兩隻皆可量測"] ? "" : "dim";
+        cell(tr, p["配對"]); cell(tr, p["兩隻皆可量測"] ? "是" : "否", p["兩隻皆可量測"] ? "yes" : "no");
+        cell(tr, num(p["質心"]), d); cell(tr, num(p["keypoint"]), d); tb2.appendChild(tr);
+      });
+      if (!s["兩兩右眼距離_px"].length) { var tr1 = document.createElement("tr"); cell(tr1, "需要至少 2 隻"); cell(tr1, ""); cell(tr1, ""); cell(tr1, ""); tb2.appendChild(tr1); }
+      $("note").textContent = "共偵測到 " + res.n_animals + " 隻" + cfg.species_zh + "，耗時 " + res.time_ms + " ms。" +
+        "編號對應圖上的 #0、#1…；左右是" + cfg.species_zh + "自己的左右（正面朝鏡頭時，牠的右眼在畫面左邊）。" +
+        "建議採用「質心」（眼睛 mask 質心，最終測試中較準）。「可量測＝否」表示側臉、太小或看不清眼睛，灰色數值僅供參考。";
+      $("result").classList.remove("hidden");
+      $("status").textContent = "完成";
+    });
+  }).catch(function (e) {
+    if (e && e.auth) { $("status").textContent = ""; $("logout").click(); $("loginErr").textContent = "登入已過期，請重新登入"; return; }
+    $("status").textContent = (e && e.msg) ? e.msg : "發生錯誤";
+  }).finally(function () { $("run").disabled = false; });
+});
+
+// ---- 初始畫面: 有有效 token 才直接進上傳頁 ----
+if (token) { $("who").textContent = "已登入：" + (sessionStorage.getItem("eyecatch_user") || ""); }
+show(!!token);
+</script>
+</body>
+</html>
