@@ -493,7 +493,6 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 
 ![最終測試：ground truth vs pipeline](docs/figs/final_test_gt_vs_pred.jpg)
 *圖 7　最終測試（左：盲標 ground truth；右：pipeline 的 SAM 質心）。圖上標出雙眼距離（IOD）與右眼距離（R-R），單位為像素；同一隻貓在兩欄用同一個代號與顏色，右欄另標可信度。前 4 列為成功案例，後 2 列為失敗案例。*
-盲標 ground truth：[`samples/gt/cat_val_eyes_gt.json`](samples/gt/cat_val_eyes_gt.json)
 
 **發現與失敗分析**：
 1. **SAM 質心比 keypoint 準**，與開發資料的結論一致（中位 NME 0.054 vs 0.125）。
