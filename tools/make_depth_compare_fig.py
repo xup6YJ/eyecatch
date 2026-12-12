@@ -1,5 +1,5 @@
 """
-深度模型視覺比較圖（README §7.10）：Depth Pro vs UniDepth v2
+深度模型視覺比較圖（README §7.3）：Depth Pro vs UniDepth v2
 
   docs/figs/depth_compare_human.jpg  人臉（絕對尺度）：第一欄 = GT（COCO 人工標注眼睛 + 文獻瞳距約 63 mm）
   docs/figs/depth_compare_cat.jpg    貓（相對深度）：第一欄 = 原圖 + pixel 量測（貓沒有深度 GT）
@@ -46,13 +46,32 @@ def show_depth(ax, d, lo, hi):
     ax.imshow(np.clip((1 / d - 1 / hi) / (1 / lo - 1 / hi), 0, 1), cmap="magma")  # 以 1/Z 顯示：近 = 亮
 
 
+BOX = dict(boxstyle="round,pad=0.35", fc=(0, 0, 0, 0.72), ec="none")
+
+
+def panel_text(ax, main, sub=None):
+    """面板左下角的數字框：大字 = 重點，小字 = 補充"""
+    ax.text(0.02, 0.03, main + ("" if sub is None else "\n" + sub), transform=ax.transAxes, ha="left", va="bottom",
+            color="white", fontsize=12, fontweight="bold", linespacing=1.35, bbox=BOX)
+
+
+def headers(fig, axs, names, note):
+    for c, n in enumerate(names):
+        axs[0, c].set_title(n, fontsize=14, fontweight="bold", pad=10)
+    fig.text(0.5, 0.995, note, ha="center", va="top", fontsize=10, color="#444")
+
+
+def row_label(ax, text):
+    ax.text(-0.04, 0.5, text, transform=ax.transAxes, rotation=90, ha="right", va="center", fontsize=10, color="#333")
+
+
 def human():
     faces = pd.read_csv(os.path.join(HERE, "outputs/metric_depth/human_faces.csv"))
     ipd = pd.read_csv(os.path.join(HERE, "outputs/metric_depth_human/human_ipd_mm.csv"))
     h2 = faces[faces.subset == "H2"]
     top = h2[h2.frontal_ratio >= h2.frontal_ratio.quantile(0.75)]
     pick = top.sample(N, random_state=SEED)
-    fig, axs = plt.subplots(N, 3, figsize=(11, 3.3 * N))
+    fig, axs = plt.subplots(N, 3, figsize=(14, 4.2 * N))
     for r, (_, f) in enumerate(pick.iterrows()):
         im = img(find(f.file))
         cx, cy = (f.Lx + f.Rx) / 2, (f.Ly + f.Ry) / 2
@@ -62,21 +81,22 @@ def human():
         crop = np.concatenate([ds[m][0][y0:y1, x0:x1].ravel() for m, _ in MODELS])
         lo, hi = np.percentile(crop, [2, 98])
         ax = axs[r, 0]; ax.imshow(im[y0:y1, x0:x1])
-        ax.plot([f.Lx - x0, f.Rx - x0], [f.Ly - y0, f.Ry - y0], "c-", lw=1.5)
-        ax.plot([f.Lx - x0, f.Rx - x0], [f.Ly - y0, f.Ry - y0], "co", ms=4)
-        ax.set_title(f"GT: COCO eye keypoints\nIPD {f.IPD_px:.0f} px, reference ~63 mm", fontsize=9)
+        ax.plot([f.Lx - x0, f.Rx - x0], [f.Ly - y0, f.Ry - y0], "-o", color="#00e5ff", lw=2, ms=5)
+        panel_text(ax, f"IPD {f.IPD_px:.0f} px", "reference ≈ 63 mm")
         for c, (m, name) in enumerate(MODELS, 1):
             q = ipd[(ipd.ann_id == f.ann_id) & (ipd.model == m)].iloc[0]
             ax = axs[r, c]; show_depth(ax, ds[m][0][y0:y1, x0:x1], lo, hi)
-            ax.plot([f.Lx - x0, f.Rx - x0], [f.Ly - y0, f.Ry - y0], "c-", lw=1.5)
-            ax.set_title(f"{name}: IPD {q.IPD_mm:.0f} mm (x{q.IPD_mm / 63:.2f})\nZ {q.Z_m:.2f} m, f {q.f_px:.0f} px", fontsize=9)
+            ax.plot([f.Lx - x0, f.Rx - x0], [f.Ly - y0, f.Ry - y0], "-", color="#00e5ff", lw=2)
+            panel_text(ax, f"IPD {q.IPD_mm:.0f} mm  (×{q.IPD_mm / 63:.2f})", f"Z {q.Z_m:.2f} m · f {q.f_px:.0f} px")
         for ax in axs[r]:
-            ax.axis("off")
-        axs[r, 0].text(0, -0.02, f"COCO train {f.image_id}", transform=axs[r, 0].transAxes, fontsize=7, va="top")
-    fig.suptitle("Absolute scale check: human interpupillary distance (GT = COCO annotation, ~63 mm literature)\n"
-                 "random frontal faces (seed 0); depth shown as 1/Z (bright = near), shared scale per row", fontsize=10)
-    fig.tight_layout()
-    p = os.path.join(OUT, "depth_compare_human.jpg"); fig.savefig(p, dpi=90); plt.close(fig)
+            ax.set_xticks([]); ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+        row_label(axs[r, 0], f"COCO train {f.image_id}")
+    headers(fig, axs, ["GT: COCO eye annotation", "Depth Pro (selected)", "UniDepth v2"],
+            "Human interpupillary distance as a ruler (≈ 63 mm). Depth shown as 1/Z: bright = near; same colour scale within a row.")
+    fig.tight_layout(rect=(0.01, 0, 1, 0.985), h_pad=1.2, w_pad=0.6)
+    p = os.path.join(OUT, "depth_compare_human.jpg"); fig.savefig(p, dpi=85); plt.close(fig)
     print(p)
 
 
@@ -86,7 +106,7 @@ def cat():
     pc = pc[(pc.eye_def == "centroid") & (pc.split == "train2017")]
     pr = pr[(pr.eye_def == "centroid") & (pr.split == "train2017")]
     ids = pd.Series(sorted(pr.image_id.unique())).sample(N, random_state=SEED).tolist()
-    fig, axs = plt.subplots(N, 3, figsize=(13, 3.6 * N))
+    fig, axs = plt.subplots(N, 3, figsize=(15, 4.0 * N))
     cols = ["#00e5ff", "#ffea00", "#76ff03", "#ff4081"]
     for r, iid in enumerate(ids):
         im = img(find(f"{iid:012d}.jpg"))
@@ -98,22 +118,27 @@ def cat():
             if c:
                 show_depth(axs[r, c], ds[MODELS[c - 1][0]][0], lo, hi)
             for k, (_, a) in enumerate(cats.iterrows()):
-                axs[r, c].plot(a.Rx, a.Ry, "o", color=cols[k % 4], ms=5, mec="k")
-        lines0 = [f"#{a.animal}: IOD {a.IOD_px:.0f} px" for _, a in cats.iterrows()]
-        axs[r, 0].set_title("Image (no depth GT for cats)\n" + ", ".join(lines0), fontsize=9)
+                axs[r, c].plot(a.Rx, a.Ry, "o", color=cols[k % 4], ms=8, mec="k", mew=1.2)
+                axs[r, c].annotate(f"#{int(a.animal)}", (a.Rx, a.Ry), xytext=(7, -7), textcoords="offset points",
+                                   color=cols[k % 4], fontsize=11, fontweight="bold",
+                                   bbox=dict(boxstyle="round,pad=0.15", fc=(0, 0, 0, 0.6), ec="none"))
+        panel_text(axs[r, 0], "  ".join(f"#{int(a.animal)} {a.IOD_px:.0f} px" for _, a in cats.iterrows()), "IOD (pixels)")
         for c, (m, name) in enumerate(MODELS, 1):
-            s = pc[(pc.image_id == iid) & (pc.model == m)].sort_values("animal")
+            sdf = pc[(pc.image_id == iid) & (pc.model == m)].sort_values("animal")
             pp = pr[(pr.image_id == iid) & (pr.model == m)]
-            t = ", ".join(f"#{a.animal}: {a['IOD_mm_r0.5']:.0f} mm @ {a['Z_r0.5']:.1f} m" for _, a in s.iterrows())
-            rr = ", ".join(f"R-R {q.RR_mm_3d / 10:.0f} cm" for _, q in pp.iterrows())
-            axs[r, c].set_title(f"{name} (f {s.f_px.iloc[0]:.0f} px)\nIOD {t}\n{rr}", fontsize=8)
+            main = "  ".join(f"#{int(a.animal)} {a['IOD_mm_r0.5']:.0f} mm" for _, a in sdf.iterrows())
+            rr = " · ".join(f"R-R {q.RR_mm_3d / 10:.0f} cm" for _, q in pp.iterrows())
+            sub = f"Z {' / '.join(f'{z:.1f}' for z in sdf['Z_r0.5'])} m · f {sdf.f_px.iloc[0]:.0f} px · {rr}"
+            panel_text(axs[r, c], main, sub)
         for ax in axs[r]:
-            ax.axis("off")
-        axs[r, 0].text(0, -0.02, f"COCO train {iid}", transform=axs[r, 0].transAxes, fontsize=7, va="top")
-    fig.suptitle("Cats: depth / focal estimates of the two models (random images with >=2 measurable cats, seed 0)\n"
-                 "dots = right eyes; depth shown as 1/Z (bright = near), shared scale per row", fontsize=10)
-    fig.tight_layout(rect=(0, 0, 1, 0.965))   # 留空間給總標題，避免蓋住第一列的子標題
-    p = os.path.join(OUT, "depth_compare_cat.jpg"); fig.savefig(p, dpi=90); plt.close(fig)
+            ax.set_xticks([]); ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+        row_label(axs[r, 0], f"COCO train {iid}")
+    headers(fig, axs, ["Image (no depth GT for cats)", "Depth Pro (selected)", "UniDepth v2"],
+            "Random images with ≥ 2 measurable cats (seed 0). Dots = right eyes. Depth shown as 1/Z: bright = near; same colour scale within a row.")
+    fig.tight_layout(rect=(0.01, 0, 1, 0.985), h_pad=1.2, w_pad=0.6)
+    p = os.path.join(OUT, "depth_compare_cat.jpg"); fig.savefig(p, dpi=85); plt.close(fig)
     print(p)
 
 

@@ -69,7 +69,43 @@ def tag(im, xy, text, col):
     x = int(min(max(0, xy[0] - (w + 8) / 2), im.shape[1] - w - 8))
     y = int(min(max(h + 6, xy[1]), im.shape[0] - 4))
     cv2.rectangle(im, (x, y - h - 6), (x + w + 8, y + 2), col, -1)
+    OCC.append((x, y - h - 6, x + w + 8, y + 2))
     cv2.putText(im, text, (x + 4, y - 3), FONT, 0.55, (0, 0, 0), 1, cv2.LINE_AA)
+
+
+OCC = []   # 目前面板已被佔用的矩形 (x0, y0, x1, y1)：眼睛標記、代號、距離標籤
+
+
+def _hit(r):
+    return any(not (r[2] < o[0] or r[0] > o[2] or r[3] < o[1] or r[1] > o[3]) for o in OCC)
+
+
+def occupy_point(p, s=10):
+    OCC.append((p[0] - s, p[1] - s, p[0] + s, p[1] + s))
+
+
+def dlabel(im, xy, text, offsets):
+    """在影像上標距離（黑底白字）。依序嘗試 offsets 中的 (dx, dy)，取第一個不與已佔用區域重疊的位置"""
+    (w, h), _ = cv2.getTextSize(text, FONT, 0.5, 1)
+    best = None
+    for dx, dy in offsets:
+        x = int(min(max(2, xy[0] + dx - w / 2 - 4), im.shape[1] - w - 10))
+        y = int(min(max(h + 6, xy[1] + dy), im.shape[0] - 6))
+        r = (x, y - h - 5, x + w + 8, y + 4)
+        if best is None:
+            best = r
+        if not _hit(r):
+            best = r
+            break
+    x0, y0, x1, y1 = best
+    OCC.append(best)
+    cv2.rectangle(im, (x0, y0), (x1, y1), (0, 0, 0), -1)
+    cv2.rectangle(im, (x0, y0), (x1, y1), YELLOW if text.startswith("R-R") else WHITE, 1)
+    cv2.putText(im, text, (x0 + 4, y1 - 4), FONT, 0.5, WHITE, 1, cv2.LINE_AA)
+
+
+RR_OFF = [(0, -16), (0, 30), (0, -40), (0, 54), (-70, -16), (70, -16), (-70, 30), (70, 30)]
+IOD_OFF = [(0, 50), (0, 74), (0, -46), (-60, 50), (60, 50), (0, 98), (-95, 10), (95, 10), (-95, 40), (95, 40), (-95, -30), (95, -30)]
 
 
 def bar(text_lines, width, h_line=22, col=WHITE, size=0.5):
@@ -105,6 +141,7 @@ def panels(iid):
         iod = np.hypot(*np.subtract(*eyes)) if len(eyes) == 2 else 20
         lab = letter[a["ann_id"]] + ("" if eyes else (" no face" if not a.get("face_visible") else " eyes not visible"))
         labels.append((head_xy(eyes, cen, iod), lab, col))
+    OCC.clear()
     for p, q in itertools.combinations(rights, 2):
         cv2.line(L, tuple(map(int, p)), tuple(map(int, q)), YELLOW, 2, cv2.LINE_AA)
     for a in anns:
@@ -112,8 +149,19 @@ def panels(iid):
             cross(L, S(a["right"]), YELLOW, 8, 2)
         if a.get("left"):
             cross(L, S(a["left"]), MAGENTA, 8, 2)
+    for a in anns:
+        for k in ("right", "left"):
+            if a.get(k):
+                occupy_point(S(a[k]))
     for xy, lab, col in labels:
         tag(L, xy, lab, col)
+    for p, q in itertools.combinations(rights, 2):
+        dlabel(L, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), f"R-R {np.hypot(p[0] - q[0], p[1] - q[1]) / sc:.0f} px", RR_OFF)
+    for a in anns:
+        if a.get("right") and a.get("left"):
+            r_, l_ = a["right"], a["left"]
+            mid = S(((r_[0] + l_[0]) / 2, max(r_[1], l_[1])))
+            dlabel(L, mid, f"IOD {np.hypot(r_[0] - l_[0], r_[1] - l_[1]):.0f} px", IOD_OFF)
 
     # ---- right: pipeline, centroid only
     conf = {p["animal"]: (p["confidence"] if p["measurable"] else None) for p in pred["per_animal"]}
@@ -121,6 +169,7 @@ def panels(iid):
     cen = {k: outline(R, mask_utils.decode(cr["segmentation"]), pcol[k]) for k, cr in enumerate(pred["coco_results"])}
     meas_r = {k: S(an["eyes"]["right"]["centroid"]) for k, an in enumerate(pred["animals"])
               if conf.get(k) and an["eyes"]["right"].get("centroid")}
+    OCC.clear()
     for (a, b) in itertools.combinations(sorted(meas_r), 2):
         cv2.line(R, tuple(map(int, meas_r[a])), tuple(map(int, meas_r[b])), YELLOW, 2, cv2.LINE_AA)
     labels = []
@@ -133,8 +182,20 @@ def panels(iid):
             for side, col in (("right", YELLOW), ("left", MAGENTA)):
                 if an["eyes"][side].get("centroid"):
                     cross(R, S(an["eyes"][side]["centroid"]), col, 8, 2)
+    for k, an in enumerate(pred["animals"]):
+        if conf.get(k):
+            for sd in ("right", "left"):
+                if an["eyes"][sd].get("centroid"):
+                    occupy_point(S(an["eyes"][sd]["centroid"]))
     for xy, lab, col in labels:
         tag(R, xy, lab, col)
+    for (a, b) in itertools.combinations(sorted(meas_r), 2):
+        p, q = meas_r[a], meas_r[b]
+        dlabel(R, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), f"R-R {np.hypot(p[0] - q[0], p[1] - q[1]) / sc:.0f} px", RR_OFF)
+    for k, an in enumerate(pred["animals"]):
+        er, el = an["eyes"]["right"].get("centroid"), an["eyes"]["left"].get("centroid")
+        if conf.get(k) and er and el:
+            dlabel(R, S(((er[0] + el[0]) / 2, max(er[1], el[1]))), f"IOD {np.hypot(er[0] - el[0], er[1] - el[1]):.0f} px", IOD_OFF)
 
     # ---- numbers (centroid, px)
     nums = []
@@ -154,7 +215,7 @@ legend = np.full((26, W2, 3), BG, np.uint8)
 cross(legend, (16, 13), YELLOW, 6, 2); cv2.putText(legend, "right eye", (28, 18), FONT, 0.5, WHITE, 1, cv2.LINE_AA)
 cross(legend, (126, 13), MAGENTA, 6, 2); cv2.putText(legend, "left eye", (138, 18), FONT, 0.5, WHITE, 1, cv2.LINE_AA)
 cv2.line(legend, (230, 13), (260, 13), YELLOW, 2, cv2.LINE_AA); cv2.putText(legend, "right eye to right eye (R-R)", (268, 18), FONT, 0.5, WHITE, 1, cv2.LINE_AA)
-cv2.putText(legend, "Distances in px. Same letter = same cat in both columns.", (530, 18), FONT, 0.5, GREY, 1, cv2.LINE_AA)
+cv2.putText(legend, "Distances in px. Same letter = same cat.", (530, 18), FONT, 0.5, GREY, 1, cv2.LINE_AA)
 blocks = [title, legend]
 for i, iid in enumerate(IDS):
     L, R, nums = panels(iid)
