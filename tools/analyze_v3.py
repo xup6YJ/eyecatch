@@ -9,7 +9,7 @@ from pycocotools.cocoeval import COCOeval
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SPECIES = os.environ.get("SPECIES", "cat")
 CID = {"cat": 17, "sheep": 20, "dog": 18, "cow": 21, "horse": 19, "bear": 23}[SPECIES]
-OUT = os.path.join(ROOT, "outputs", f"{os.environ.get('PIPELINE_VERSION', 'v3.1')}_{SPECIES}")
+OUT = os.path.join(ROOT, "outputs", f"{os.environ.get('PIPELINE_VERSION', 'v3.2')}_{SPECIES}")
 reps = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(OUT, "json", "*.json")))]
 lines = []
 

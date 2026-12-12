@@ -48,13 +48,20 @@ IN_MASK_R, EYE_AREA_CAP = 0.15, 1.2                     # 眼在自身輪廓內�
 # 版本（README §7.10 / ablation log §10）：
 #   v3   = 最終測試前凍結的版本（最小 IOD 15 px）
 #   v4   = 實驗：3 個參數改成開發資料最佳值 → 新增的小臉精密度差，未採用
-#   v3.1 = 預設：v3 + 最小 IOD 20 px（COCO train 翻轉一致性分組分析）+ 依 IOD 的可信度標記
-VERSION = os.environ.get("PIPELINE_VERSION", "v3.1")
+#   v3.1 = v3 + 最小 IOD 20 px（COCO train 翻轉一致性分組分析）+ 依 IOD 的可信度標記
+#   v3.2 = 預設：v3.1 + 輪廓內半徑 0.28（COCO/AP-10K OKS 換算）+ 眼睛 mask 以 SAM 標準選法（取預測分數最高）
+VERSION = os.environ.get("PIPELINE_VERSION", "v3.2")
 CONF_TIERS = None
-if VERSION == "v3.1":
+EYE_SELECT = "rule"                                     # rule = 含 kp、面積 ≤ EYE_AREA_CAP × 方框、取最高分；sam = 只取最高分
+if VERSION in ("v3.1", "v3.2"):
     G_RES = 20.0
     # (IOD 下限 px, 標籤, COCO train 上的左右錯置率, 翻轉 IOD 差中位) —— ablation log §10.5
     CONF_TIERS = [(30.0, "high", 0.005, 0.021), (20.0, "medium", 0.022, 0.032)]
+if VERSION == "v3.2":
+    # 可信度分級同 v3.1，但改用 SAM 選法後以 v3.2 自己在 COCO train 的翻轉一致性重新統計（ablation log §10.8）
+    CONF_TIERS = [(30.0, "high", 0.013, 0.021), (20.0, "medium", 0.056, 0.032)]
+    IN_MASK_R = 0.28      # OKS：眼睛 σ = 0.025（COCO、AP-10K），KS = 0.5 時容許 0.059·√面積 ≈ 0.28·IOD（README §7.10.2）
+    EYE_SELECT = "sam"    # Segment Anything 的標準做法：多個候選取預測 IoU 分數最高者（README §7.10.3）
 elif VERSION == "v4":
     G_RES = 10.0          # 最小 IOD：Animal-Pose 貓縮小影像的配對比較，質心誤差 ≤ 原解析度 ×1.5 的最小值
     IN_MASK_R = 0.32      # 正確 keypoint 誤差 / IOD 的第 99 百分位（Animal-Pose 貓）
@@ -189,7 +196,9 @@ def eye_masks(animals, H, W):
         for k in range(3):
             mk = ms[n, k]
             ar = mk.sum()
-            if ar == 0 or ar > EYE_AREA_CAP * area_box or not mk[yi, xi]:
+            if ar == 0:
+                continue
+            if EYE_SELECT == "rule" and (ar > EYE_AREA_CAP * area_box or not mk[yi, xi]):
                 continue
             if sc[n, k] > bs:
                 best, bs = mk, float(sc[n, k])
@@ -388,7 +397,7 @@ def run(split, img_id, save_vis=True):
     rep = dict(image_id=img_id, split=split, file=info["file_name"], size=[W, H], species=SPECIES,
                config=dict(det_conf=DET_CONF, refine=REFINE, eye_half=EYE_HALF,
                            refine_min_iou=REFINE_MIN_IOU, version=VERSION, in_mask_r=IN_MASK_R, eye_area_cap=EYE_AREA_CAP,
-                           confidence_tiers=CONF_TIERS,
+                           confidence_tiers=CONF_TIERS, eye_select=EYE_SELECT,
                            gate=dict(eye_score=G_SCORE, nose_score=G_NOSE, min_iod_px=G_RES, frontal=G_FRONTAL,
                                      eyes_in_own_mask=True)),
                n_gt=len(c.getAnnIds(imgIds=img_id, catIds=[COCO_CAT_ID[SPECIES]], iscrowd=False)),
