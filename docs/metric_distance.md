@@ -133,3 +133,17 @@ COCO 有**人工標注**的人眼 keypoint，量測誤差只來自深度 × 焦�
   不過貓出現在同類場景中，且 §6 的 T1（同圖相對深度）通過，兩者合起來支持把 ±12% 當作貓公分值不確定度的估計。
 - 貓 IOD 的公分值不確定度粗估：√(12%² + 6%²) ≈ **±13%**（尺度誤差加上 pixel 量測的 IOD MAPE）。
 - 是否用 ×0.97 校正貓的公分值：依 §7 的規定，**待與使用者討論**，目前不套用。
+
+---
+
+## 8. 整合進 API（使用者決定：不校正、加入 README 與 API、限制寫進 README）
+
+- `metric.py`：與驗證完全相同的計算（深度先存成 float16 再使用、r = 0.5·IOD、取與自身 mask 的交集）。**不修改凍結的 `pipeline.py`**（sha256 `fd613bea767a`）。
+- 一致性：train2017 隨機 15 張，走 API 的路徑（`process → measure → add_mm`），與驗證實驗的 60 個 IOD、15 個 R–R 相比，pixel 與 mm **差異皆為 0**。
+- numpy：`depth_pro` 宣告 numpy<2；在 numpy 2.4.6 下，5 張圖的深度與焦距和 numpy 1.26 **逐位相同** → 以 `--no-deps` 安裝，固定 commit `9e65e4d`。
+- API：新增欄位，舊欄位不變。
+  - `摘要.每隻雙眼距離_mm`、`摘要.兩兩右眼距離_mm`、`摘要.mm 說明`
+  - `animals[].IOD_mm`、`animals[].head_depth_m`、`right_eye_pairs[].RR_mm`、`metric`
+- 網頁：表格加上「約 mm / 約 cm」欄；視覺化圖加註 `~xx mm`、`~xx cm`。
+- `METRIC=0` 可關閉（不下載也不載入 Depth Pro）。
+- 授權：Depth Pro 權重為 apple-amlr（限研究用途）。

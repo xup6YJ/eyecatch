@@ -4,7 +4,7 @@ GitHub：<https://github.com/xup6YJ/eyecatch>
 
 ## 快速開始（3 步驟）
 
-> 需求：Linux、**NVIDIA GPU**（顯示記憶體 ≥ 8 GB；實測約 5 GB）、Docker 與 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)、約 12 GB 磁碟空間（映像 7.3 GB + 模型 3 GB）。
+> 需求：Linux、**NVIDIA GPU**（顯示記憶體 ≥ 8 GB；實測約 5 GB）、Docker 與 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)、約 14 GB 磁碟空間（映像約 7.3 GB + 模型 5 GB）。
 
 ```bash
 git clone https://github.com/xup6YJ/eyecatch.git && cd eyecatch
@@ -17,7 +17,7 @@ docker compose up --build
 |---|---|
 | `demo` | `eyecatch-demo` |
 
-- 第一次啟動會**自動下載模型**（約 3 GB 到 `./models`，需數分鐘），之後啟動不會再下載。
+- 第一次啟動會**自動下載模型**（約 5 GB 到 `./models`，含公制估計用的 Depth Pro 1.9 GB；需數分鐘），之後啟動不會再下載。
 - 沒有 GPU 時會直接顯示錯誤並停止（見 [§5 疑難排解](#5-docker-部署)）。
 - API 文件：<http://localhost:8000/docs>；可用 `samples/images/` 的圖片測試。
 
@@ -29,11 +29,12 @@ docker compose up --build
 2. 用分割模型框出每隻動物的**輪廓**與**眼睛**。
 3. 量測每隻動物的**雙眼距離**（IOD，inter-ocular distance）。
 4. 量測任兩隻動物的**右眼距離**（R–R）。
+   - 以上距離以**像素**為主要結果；另以單目度量深度模型 Depth Pro 估計**公分 / 毫米**（[§7.10](#710-公制距離mm估計)），附不確定度。
 5. 說明使用的模型、選擇理由與評估公式（[§7 消融實驗](#7-消融實驗-ablation-study)）。
 6. 說明量測方式、公式與驗證方法（[§8 構思整理](#8-構思整理)）。
 
 量測慣例：
-- 單位為像素。
+- 單位以**像素**為主。**mm 為估計值**：由 Depth Pro 從單張照片估出深度與焦距後換算，貓的雙眼距離單張約 ±13%（驗證與限制見 [§7.10](#710-公制距離mm估計)、[§9](#9-已知限制)）。
 - 「左右」指**動物自身的解剖學左右**。貓正面朝鏡頭時，右眼在畫面左側。
 - 眼睛中心同時報告兩種定義：ViTPose keypoint（`kp`）與 SAM 2 眼睛 mask 質心（`centroid`），兩者不混用。
 
@@ -47,10 +48,11 @@ docker compose up --build
 | 動物偵測與實例分割 | Ultralytics **YOLO11x-seg**（8.4.234） |
 | 輪廓精修、眼睛分割 | **SAM 2.1-L**（ultralytics `SAM2Predictor`） |
 | 眼睛 / 鼻子定位 | **ViTPose++-H** + AP-10K 動物 head（transformers 4.49 `VitPoseForPoseEstimation`） |
+| 公制估計（mm） | **Depth Pro**（Apple；單張影像估度量深度與焦距，`depth_pro` commit `9e65e4d`、timm 1.0.32） |
 | 資料與評估 | pycocotools、NumPy、SciPy（匈牙利配對）、pandas |
 | API | FastAPI + Uvicorn（Swagger UI） |
 | 部署 | Docker（`pytorch/pytorch:2.4.1-cuda12.1-cudnn9-runtime`）、docker compose（NVIDIA GPU） |
-| 實驗比較用（不在主流程） | Mask2Former Swin-L、SAM ViT-H（HF transformers） |
+| 實驗比較用（不在主流程） | Mask2Former Swin-L、SAM ViT-H（HF transformers）、UniDepth v2（公制估計的對照組） |
 
 ## 3. 系統架構
 
@@ -72,10 +74,12 @@ git clone https://github.com/xup6YJ/eyecatch.git && cd eyecatch
 python3.11 -m venv env && source env/bin/activate
 pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu121
 pip install -r requirements.txt
+# 公制估計（Depth Pro）：套件宣告 numpy<2，但在 numpy 2.4.6 下實測輸出逐位相同 → 以 --no-deps 安裝
+pip install --no-deps "depth_pro @ https://github.com/apple/ml-depth-pro/archive/9e65e4dbe9568d23c546fcec53302b10445e109e.zip"
 cp .env.example .env            # 可在 .env 修改帳號密碼等設定（見下方環境變數表）
 ```
 
-**步驟 3：下載模型**（約 3 GB 到 `./models`；只需執行一次）
+**步驟 3：下載模型**（約 5 GB 到 `./models`，含 Depth Pro 1.9 GB；只需執行一次）
 ```bash
 bash scripts/download_models.sh
 ```
@@ -90,6 +94,7 @@ uvicorn api.main:app --host 0.0.0.0 --port 8000
 ```bash
 python tools/run_folder.py samples/images outputs/demo
 ```
+CSV 範例（含 mm 欄位）：`samples/csv/samples_per_animal_mm.csv`、`samples/csv/samples_pairs_mm.csv`。
 
 ### 重現完整實驗（需要 COCO）
 
@@ -126,6 +131,8 @@ SPECIES=cat python tools/eval_gt_v3.py data/gt/cat_val_eyes_gt.json
 | `CUDA_VISIBLE_DEVICES` | `0` | 使用的 GPU |
 | `API_USER` / `API_PASSWORD` / `API_KEY` | `demo` / `eyecatch-demo` / 空 | API 驗證 |
 | `MAX_IMAGE_SIDE` | `2048` | 上傳影像長邊上限 |
+| `METRIC` | `1` | 是否輸出 mm 估計值（Depth Pro）；`0` = 只輸出像素，也不下載 Depth Pro |
+| `DEPTH_PRO_WEIGHTS` | `models/depth_pro.pt` | Depth Pro 權重位置 |
 
 ## 5. Docker 部署
 
@@ -133,7 +140,7 @@ SPECIES=cat python tools/eval_gt_v3.py data/gt/cat_val_eyes_gt.json
 
 **啟動流程**（`scripts/docker-entrypoint.sh`）：
 1. 檢查 GPU：沒有可用的 NVIDIA GPU → 顯示錯誤並停止（不會先下載模型）。
-2. 檢查 `./models`：缺少任何模型 → 自動執行 `scripts/download_models.sh`（約 3 GB）。
+2. 檢查 `./models`：缺少任何模型 → 自動執行 `scripts/download_models.sh`（約 5 GB；`METRIC=0` 時不下載 Depth Pro）。
 3. 載入模型並啟動 API（約 30 秒）。
 
 **常用指令**
@@ -170,7 +177,7 @@ docker run --gpus all -p 8000:8000 -v $PWD/models:/app/models eyecatch:v3
 
 1. **登入頁**：頁面上直接顯示測試帳號。
 2. 登入後進入**上傳頁**：選擇或拖曳照片 → 按「開始量測」。
-3. 左邊顯示標註好的圖（輪廓、眼睛、雙眼距離、右眼連線），右邊用表格列出每隻的雙眼距離與每對的右眼距離。
+3. 左邊顯示標註好的圖（輪廓、眼睛、雙眼距離、右眼連線），右邊用表格列出每隻的雙眼距離與每對的右眼距離（像素，另附「約 mm / 約 cm」估計欄）。
 
 登入後會發一個 8 小時有效的 token（`TOKEN_TTL_SEC` 可調），之後的請求都用這個 token，瀏覽器不會記住密碼；關閉分頁或按「登出」即失效。
 
@@ -200,8 +207,14 @@ curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://loca
     "貓的數量": 2,
     "每隻雙眼距離_px": [{"編號": 0, "可量測": true, "質心": 19.8, "keypoint": 21.3},
                         {"編號": 1, "可量測": true, "質心": 26.1, "keypoint": 27.4}],
-    "兩兩右眼距離_px": [{"配對": "#0 – #1", "兩隻皆可量測": true, "質心": 293.6, "keypoint": 294.3}]
+    "兩兩右眼距離_px": [{"配對": "#0 – #1", "兩隻皆可量測": true, "質心": 293.6, "keypoint": 294.3}],
+    "每隻雙眼距離_mm": [{"編號": 0, "可量測": true, "質心": 26.9, "keypoint": 28.9},
+                        {"編號": 1, "可量測": true, "質心": 27.7, "keypoint": 29.0}],
+    "兩兩右眼距離_mm": [{"配對": "#0 – #1", "兩隻皆可量測": true, "質心": 414.2, "keypoint": 416.2}],
+    "mm 說明": "mm 為 Depth Pro 單目深度估計值（不需相機參數）；雙眼距離單張約 ±13%，右眼距離另含兩隻的相對深度誤差（未直接驗證）。像素值為主要結果。"
   },
+  "metric": {"model": "Depth Pro (apple/DepthPro, commit 9e65e4d)", "focal_px": 731.6, "hfov_deg": 47.2,
+             "iod_mm_uncertainty": 0.13, "scale_uncertainty": 0.12},
   "animals": [{
     "id": 0, "det_score": 0.92, "box_xyxy": [12.2, 54.6, 317.9, 470.7], "mask_source": "sam2",
     "outline": [[[x, y], "..."]],
@@ -209,13 +222,18 @@ curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://loca
     "gate_checks": {"eye_score": true, "nose_score": true, "resolution": true, "frontal": true, "eyes_in_own_mask": true},
     "eyes": {"right": {"keypoint": [268.4, 107.1], "centroid": [268.0, 106.6], "eye_box_xyxy": [265, 102, 272, 112], "outline": ["..."]},
              "left":  {"keypoint": [283.3, 122.2], "centroid": [282.1, 120.5], "eye_box_xyxy": [277, 116, 289, 126], "outline": ["..."]}},
-    "IOD_px": {"kp": 21.25, "centroid": 19.81}
+    "IOD_px": {"kp": 21.25, "centroid": 19.81},
+    "IOD_mm": {"kp": 28.90, "centroid": 26.87},
+    "head_depth_m": {"kp": 0.995, "centroid": 0.992}
   }, "..."],
-  "right_eye_pairs": [{"a": 0, "b": 1, "both_measurable": true, "RR_px": {"kp": 294.28, "centroid": 293.57}}]
+  "right_eye_pairs": [{"a": 0, "b": 1, "both_measurable": true, "RR_px": {"kp": 294.28, "centroid": 293.57},
+                       "RR_mm": {"kp": 416.24, "centroid": 414.15}}]
 }
 ```
 
-- 左右為**動物自己的**左右；單位為像素；建議採用 `centroid`（最終測試中較準，見 §7.7）。
+- 左右為**動物自己的**左右；單位以像素為主；建議採用 `centroid`（最終測試中較準，見 §7.7）。
+- `*_mm` 為**估計值**（Depth Pro；雙眼距離約 ±13%，R–R 誤差可能更大），驗證與限制見 [§7.10](#710-公制距離mm估計)、[§9](#9-已知限制)。完整回應範例：`samples/json/api_measure_39769.json`。
+- `head_depth_m` = 貓頭到相機的估計距離（公尺）；`metric.focal_px` = 模型自估的焦距（像素）。
 - `outline` 是簡化後的多邊形（`cv2.approxPolyDP`），不是完整 mask。
 - `可量測` / `measurable` 為 false 的動物未通過可量測性閘門，**不應採用其量測值**。
 - 進階參數：`/v1/measure?flip_check=true` 同時做水平翻轉一致性檢查（時間約 ×2）。
@@ -441,6 +459,38 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 - K 只影響選擇的穩定度：貓的 `sam2_multi@0.20` 與 `samH_single@0.25` 幾乎打平，被選中比例從 2-fold 的 51% 升到 LOO 的 98%，兩者 held-out 表現相同。
 - 閘門：羊的各折選 0.85 或 0.95（幾乎打平），pipeline 的 0.90 是中位數。貓沿用羊的門檻；貓自己的最佳值是 0.70，但在 Animal-Pose 貓上兩者只差 196 隻中的 2 隻（recall 99.0% vs 100%）。
 
+### 7.10 公制距離（mm）估計
+
+完整方法、事前登記的判定準則與數據：[docs/metric_distance.md](docs/metric_distance.md)。
+
+<p align="center"><img src="samples/vis/val2017_551815_mm.jpg" width="60%"></p>
+
+**問題**：單張照片沒有尺度。換算成公尺需要深度 Z 與焦距 f，但抽查 COCO 400 張、Open Images 500 張，**有 EXIF 焦距的都是 0 張**。也找不到「真實的貓 + 公制深度」的公開資料集：CoP3D 只有 SfM 相對尺度；RGBD-Dog 需申請；DogMo 未公開；WildRGB-D、Ego-Exo4D 沒有貓。
+
+**方法**：度量深度模型從單張照片**同時估計 Z 與 f**，再用針孔模型換算（公式見 [§8.2](#82-量測方法與公式)）。
+- 雙眼共用一個**頭部深度**：取雙眼中點、半徑 0.5·IOD 的圓與該隻輪廓的交集，取深度中位數。若左右眼各取各的深度，兩眼深度差中位數有 10.7 mm，會讓 IOD 高估約 12%。
+- R–R 以兩隻各自的頭部深度反投影成 3D 再算距離。兩隻貓的深度差中位數約 17 cm，所以影像平面距離不等於實際距離。
+- 實作在 `metric.py`，疊加在 pixel 量測之上；**不修改凍結的 `pipeline.py`**（sha256 仍為 `fd613bea767a`）。
+
+**候選模型與選擇**（判定準則在看結果前登記；只用 train2017，val 不參與選擇）：
+
+| 檢驗 | 資料 | Depth Pro | UniDepth v2 |
+|---|---|---|---|
+| T1 同圖相對深度：log(IOD_px 比) 對 log(Z 比) 的斜率（理想 −1） | 112 對貓 | **−1.03** [−1.18, −0.85] ✅ | −0.91 [−1.06, −0.74] ✅ |
+| T1 同圖兩貓的 IOD 差異 median\|log 比\|：px → mm | 112 對 | 0.233 → 0.167 | 0.233 → 0.148 |
+| T2 貓 IOD_mm 中位（5–95%） | 414 隻 | **38.1 mm**（26.3–54.9） | 55.4 mm（34.9–113.0） |
+| T2 貓 log(IOD) 穩健 SD（px 為 0.482） | 414 隻 | **0.197** | 0.310 |
+| **人類瞳距當尺**：最正面四分位中位（文獻約 63 mm） | 693 張 COCO 人臉 | **60.9 mm**（59.6–62.3），×0.97 ✅ | 71.7 mm（67.7–76.6），×1.14 ❌ |
+| 單張尺度誤差（人臉，扣除生物變異） | 693 張 | **±12%** | ±28% |
+
+- T1 與 f 無關：同一張圖內，兩隻貓的焦距相同。T1 檢驗的是相對深度；兩個模型都通過。
+- 兩個模型對貓的絕對尺度**差 1.5 倍**。兩個模型的焦距相差超過 25% 的影像佔 35%，光靠貓本身的一致性無法判斷誰對。
+- 因此改用 **COCO 人工標注的人眼**當尺：人類成人瞳距平均約 63 mm，大多數在 50–75 mm（Dodgson 2004）。Depth Pro 偏差 3%，通過；UniDepth 高估 14%，未通過。UniDepth 對 Depth Pro 的比例在人臉上是 ×0.74、在貓上是 ×0.67，方向一致 → **採用 Depth Pro**，**不做校正**。
+- ⚠️ 貓的 mm 是 Depth Pro **直接從貓的照片**算出來的；人臉**只用來檢查 Depth Pro 這把尺準不準**，沒有任何人臉數據被拿來換算貓。「×0.97」是 693 張人臉的整體系統偏差，不是單張照片的誤差；單張誤差是 ±12%。
+- **貓 IOD_mm 的不確定度**粗估為 √(12%² + 6%²) ≈ **±13%**：尺度誤差加上 pixel IOD 誤差（[§7.7](#77-最終測試coco-val-人工盲標凍結後只評一次) MAPE 約 6%）。R–R_mm 另含兩隻貓的相對深度誤差，**未直接驗證**。
+- val2017（凍結測試集，只描述）：Depth Pro 貓 IOD_mm 中位 35.8 mm，規律與 train 相同。
+- 實作一致性：API 的輸出與驗證實驗在 15 張圖、75 個值上**逐位相同**；Depth Pro 在 numpy 1 / 2 下的輸出也逐位相同。
+
 ## 8. 構思整理
 
 較完整的版本見 [docs/design_notes.md](docs/design_notes.md)，包含所有公式。
@@ -474,6 +524,11 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
     - 調整完後**凍結 pipeline**（記錄 sha256），再由人工盲標 COCO val 17 張 / 35 隻作為最終測試，只評一次。COCO test2017 的標註不公開，所以以 val 作為測試集。
     - 最終測試確認了開發集的結論（質心優於 keypoint：NME 中位 0.053 vs 0.117），也發現開發集看不到的問題（閉眼的貓、偵測合併）。
 12. **視覺化比較**：第一欄一律放 Ground Truth。挑圖用「模型間差異最大」或固定亂數種子，不挑好看的。
+13. **公制距離（mm）**：pixel 之外，使用者想知道真正的距離。
+    - COCO 沒有 EXIF 焦距，也沒有「真貓 + 公制深度」的公開資料，所以改用能同時估深度與焦距的單目模型。
+    - 兩個候選模型在貓上都通過同圖一致性，但絕對尺度差 1.5 倍 → 一致性只能證明**相對**尺度。
+    - 無法申請狗的 RGB-D 資料、也無法實拍貓 → 改用 COCO **人工標注的人眼瞳距**（文獻約 63 mm）當尺。這一步決定採用 Depth Pro。
+    - 自我更正：人臉檢驗原本被描述為「不受循環性影響」，但模型同樣可能靠人臉的典型大小推深度。比較精確的說法是：它證明了模型的公制尺度在 COCO 類照片中已校準。
 
 ### 8.2 量測方法與公式
 
@@ -484,6 +539,11 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 - **右眼距離** R–R_ij = ‖R_i − R_j‖₂（同圖所有 i < j 的配對，兩隻皆須通過閘門）
 - **正面度** = IOD / mean(‖L − N‖, ‖R − N‖)，N 為鼻點
 - **誤差傳播**：兩隻動物的誤差獨立時，σ_RR ≈ √2 · σ_1D
+- **公制估計**（Depth Pro 估深度圖 D 與焦距 f；c = 影像中心）：
+  - 頭部深度 Z_i = median{ D(x, y) : ‖(x, y) − (L_i + R_i)/2‖ ≤ 0.5·IOD_i，(x, y) ∈ 輪廓_i }
+  - IOD_mm = IOD_px · Z_i / f
+  - 反投影 P = ((u − c_x)·Z/f, (v − c_y)·Z/f, Z)；R–R_mm = ‖P(R_i, Z_i) − P(R_j, Z_j)‖₂
+  - 不確定度：σ_rel(IOD_mm) ≈ √(σ_scale² + σ_px²) ≈ √(0.12² + 0.06²) ≈ 0.13
 
 ### 8.3 評估指標公式
 
@@ -509,6 +569,8 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 | 精密度 | COCO 量測集的水平翻轉 | IOD 不變、L/R 互換是否正確；只驗證，不篩選 |
 | 輪廓準確度 | COCO val GT mask | mask AP、IoU |
 | 最終測試 | COCO val 人工盲標（凍結後只評一次） | COCO 情境、多隻貓 R–R 的真實準確度 |
+| 公制：相對深度 | COCO train 同圖兩貓（112 對） | 深度模型能否修正遠近造成的大小差異（與焦距無關） |
+| 公制：絕對尺度 | COCO train 人工標注的人眼（693 張臉；文獻瞳距約 63 mm） | 深度 × 焦距的尺度偏差與單張誤差 |
 
 ## 9. 已知限制
 
@@ -518,7 +580,13 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 4. val 樣本小（17 張 / 35 隻；兩隻皆通過閘門的 R–R 只有 **4 對**），R–R 的最終測試信賴區間很寬，只能當佐證。
 5. **閉眼**：閘門無法辨識閉眼睡覺的貓（最終測試的 5 隻誤放中有 4 隻是閉眼）。開發集 Animal-Pose 幾乎都是睜眼正臉，所以開發時沒有發現。
 6. **偵測合併 → 身分錯置**：兩隻重疊的貓被 YOLO 合成一個偵測時，眼睛可能被算給錯的那隻（最終測試 1/14）。
-7. 只有**像素**單位：沒有相機參數，R–R 是影像平面距離，不是 3D 距離。
+7. **mm 是估計值，沒有用貓的公制 GT 直接驗證**（[§7.10](#710-公制距離mm估計)）：
+   - 沒有相機參數（COCO 已移除 EXIF），深度與焦距都由 Depth Pro 從單張照片估計。雙眼距離單張約 ±13%；R–R 另含兩隻的相對深度誤差，誤差可能更大且未直接驗證。
+   - 絕對尺度是用**人類瞳距**驗證的（偏差 3%、單張 ±12%），不是用貓。對貓同樣準確，是建立在「同類場景、同一模型」與同圖相對深度一致的間接證據上。
+   - 單目深度模型可能利用物體的典型大小推深度。異常大小的貓（幼貓、大型品種）或玩偶、雕像，mm 可能被推向「一般貓」的大小。
+   - 找不到貓雙眼距離的文獻參考值，所以無法做生理合理性的硬性檢查。
+   - 不做校正（人臉上的 ×0.97 未套用）。**像素值仍是主要結果**；需要精確公分值時，應在照片中放入已知尺寸的參照物或使用已校正的相機。
+   - Depth Pro 權重採 Apple 研究授權（apple-amlr），僅限研究用途（見 [§11](#11-授權與資料來源)）。
 8. 3/4 側臉：正面度單一指標的分辨力有限。
 9. 眼睛 prompt 方框為物種先驗（貓 0.20、羊 0.10），換物種需重新調整。
 
@@ -526,6 +594,7 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 
 ```
 ├── pipeline.py              # 主流程 v3（已凍結）
+├── metric.py                # 公制估計（Depth Pro；疊加在 pixel 量測上）
 ├── pipeline_v2.py           # 舊版（§1–§5 實驗使用）
 ├── api/main.py              # FastAPI
 ├── tools/
@@ -536,11 +605,13 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 │   ├── make_ids.py, download_coco_images.py, coco_animal_stats.py
 │   ├── convert_ap10k.py     # AP-10K head 轉 transformers
 │   ├── exp_a_*.py, exp_b_*.py, gate_sweep.py, cv_k_compare.py, gate_cv_k_compare.py, dedup_check.py
-│   └── make_arch_fig.py, make_comparison_figs.py, make_eye_compare_fig.py
+│   ├── make_arch_fig.py, make_comparison_figs.py, make_eye_compare_fig.py
+│   ├── metric_depth_infer.py, metric_distance_eval.py   # 公制：深度推論、貓一致性檢驗
+│   └── human_ipd_select.py, human_ipd_eval.py           # 公制：人類瞳距當尺
 ├── scripts/                 # download_models.sh、prepare_coco.sh
 ├── configs/cat_exclusions.json
 ├── samples/                 # 範例圖（images/，含 SOURCES.csv）、視覺化（vis/）、CSV（csv/）
-├── docs/                    # architecture.{md,png}、design_notes.md、ablation_log.md、figs/
+├── docs/                    # architecture.{md,png}、design_notes.md、ablation_log.md、metric_distance.md、figs/
 ├── Dockerfile, docker-compose.yml, .dockerignore
 ├── requirements.txt, .env.example
 ```
@@ -549,5 +620,7 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 
 - **YOLO11 / ultralytics 為 AGPL-3.0**。本專案（含 API 服務）若公開部署，需以 AGPL 相容方式提供原始碼。
 - SAM 2：Apache-2.0。ViTPose：Apache-2.0。AP-10K head 權重來自 easy_ViTPose。
+- **Depth Pro**：程式碼為 Apple Sample Code License；權重（HF `apple/DepthPro`）為 **apple-amlr 研究授權，限研究用途**。不需要 mm 時可設 `METRIC=0`，不會下載也不會載入。
+- 人類瞳距參考值：Dodgson, N. A. (2004). *Variation and extrema of human interpupillary distance*. Proc. SPIE 5291。
 - `samples/images/` 的 5 張圖來自 COCO val2017（Flickr，各圖授權見 `samples/images/SOURCES.csv`）。
 - 外部 GT：Animal-Pose（Cao et al., ICCV 2019）。不隨本 repo 散佈。

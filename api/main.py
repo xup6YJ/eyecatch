@@ -4,6 +4,7 @@
 頁面:  http://localhost:8000/docs  (Swagger UI; 頁首即顯示測試帳號)
 驗證:  HTTP Basic (API_USER / API_PASSWORD); 若設定 API_KEY 則另可用 header `X-API-Key`
 設定:  SPECIES / REFINE / FLIP 等由環境變數讀取 (見 .env.example), 於 import pipeline 時生效
+公制:  METRIC=1 (預設) 時另以 Depth Pro 估計 mm (metric.py; 驗證見 docs/metric_distance.md)
 """
 import os, sys, secrets, tempfile, threading, time
 from typing import Optional
@@ -23,6 +24,8 @@ if not torch.cuda.is_available():  # 沒有 GPU 就不啟動 (pipeline 以 CUDA 
                      "請確認 nvidia-smi 可執行；Docker 需安裝 NVIDIA Container Toolkit 並以 --gpus all 啟動。\n")
 
 import pipeline as P  # noqa: E402  (載入 YOLO / ViTPose / SAM2, 約數十秒)
+import metric as MM  # noqa: E402  (公制估計; METRIC=0 時不載入)
+MM.load()
 
 API_USER = os.environ.get("API_USER", "demo")
 API_PASSWORD = os.environ.get("API_PASSWORD", "eyecatch-demo")
@@ -31,7 +34,8 @@ MAX_SIDE = int(os.environ.get("MAX_IMAGE_SIDE", "2048"))
 ZH = {"cat": "貓", "sheep": "羊", "dog": "狗"}.get(P.SPECIES, P.SPECIES)
 
 DESCRIPTION = f"""
-上傳一張有多隻**{ZH}**的照片 → 回傳每隻的**輪廓、眼睛**、**雙眼距離**，以及任兩隻之間的**右眼距離**（單位：像素）。
+上傳一張有多隻**{ZH}**的照片 → 回傳每隻的**輪廓、眼睛**、**雙眼距離**，以及任兩隻之間的**右眼距離**。
+單位以**像素**為主；另附 **mm 估計值**（Depth Pro 單目深度估計，雙眼距離約 ±13%，見 README §7.9 與 §9 限制）。
 
 ---
 
@@ -49,6 +53,7 @@ DESCRIPTION = f"""
 - 左右 = **{ZH}自己的**左右（正面朝鏡頭時，牠的右眼在畫面左邊）
 - 每個距離給兩種眼睛中心：`centroid`（眼睛 mask 質心，**建議採用**）與 `kp`（keypoint）
 - `可量測 = false` 的{ZH}（側臉、太小、看不到眼睛…）**數值僅供參考**
+- mm 是**估計值**：由單張照片估深度與焦距換算，沒有相機參數；請搭配不確定度解讀
 """
 
 app = FastAPI(
@@ -129,7 +134,9 @@ def animal_json(i, a, per):
                 mask_source=a.get("mask_src", "yolo"), outline=polygon(a["mask"]),
                 measurable=a["measurable"], gate_checks=a["gate_checks"], frontal_ratio=a["frontal_ratio"],
                 nose=a["nose"], eyes=eyes,
-                IOD_px=dict(kp=per["IOD_kp_px"], centroid=per["IOD_centroid_px"]))
+                IOD_px=dict(kp=per["IOD_kp_px"], centroid=per["IOD_centroid_px"]),
+                IOD_mm=dict(kp=per.get("IOD_kp_mm"), centroid=per.get("IOD_centroid_mm")),
+                head_depth_m=dict(kp=per.get("Z_head_kp_m"), centroid=per.get("Z_head_centroid_m")))
 
 
 async def _read(image: UploadFile):
@@ -185,6 +192,7 @@ async def measure(image: UploadFile = IMG,
     with _lock:
         animals = P.process(bgr)
         per, pairs = P.measure(animals)
+        mi = MM.add_mm(bgr, animals, per, pairs)
         fc = P.flip_check(animals, P.process(np.ascontiguousarray(bgr[:, ::-1])), W) if flip_check else None
     summary = {
         f"{ZH}的數量": len(animals),
@@ -193,14 +201,24 @@ async def measure(image: UploadFile = IMG,
         "兩兩右眼距離_px": [{"配對": f"#{p['a']} – #{p['b']}", "兩隻皆可量測": p["both_measurable"],
                           "質心": r1(p["RR_centroid_px"]), "keypoint": r1(p["RR_kp_px"])} for p in pairs],
     }
+    if mi:
+        summary["每隻雙眼距離_mm"] = [{"編號": i, "可量測": a["measurable"], "質心": r1(per[i]["IOD_centroid_mm"]),
+                                    "keypoint": r1(per[i]["IOD_kp_mm"])} for i, a in enumerate(animals)]
+        summary["兩兩右眼距離_mm"] = [{"配對": f"#{p['a']} – #{p['b']}", "兩隻皆可量測": p["both_measurable"],
+                                    "質心": r1(p["RR_centroid_mm"]), "keypoint": r1(p["RR_kp_mm"])} for p in pairs]
+        summary["mm 說明"] = (f"mm 為 Depth Pro 單目深度估計值（不需相機參數）；雙眼距離單張約 ±{mi['iod_mm_uncertainty']:.0%}，"
+                            "右眼距離另含兩隻的相對深度誤差（未直接驗證）。像素值為主要結果。")
     res = dict(摘要=summary,
                image=dict(width=W, height=H, filename=image.filename), species=P.SPECIES,
-               conventions=dict(units="pixel", left_right="anatomical (animal's own)",
+               conventions=dict(units="pixel (primary); *_mm = monocular metric-depth estimate" if mi else "pixel",
+                                left_right="anatomical (animal's own)",
                                 eye_center_definitions=["centroid (recommended)", "kp"]),
+               metric=mi,
                n_animals=len(animals),
                animals=[animal_json(i, a, per[i]) for i, a in enumerate(animals)],
                right_eye_pairs=[dict(a=p["a"], b=p["b"], both_measurable=p["both_measurable"],
-                                     RR_px=dict(kp=p["RR_kp_px"], centroid=p["RR_centroid_px"])) for p in pairs],
+                                     RR_px=dict(kp=p["RR_kp_px"], centroid=p["RR_centroid_px"]),
+                                     RR_mm=dict(kp=p.get("RR_kp_mm"), centroid=p.get("RR_centroid_mm"))) for p in pairs],
                time_ms=round(1000 * (time.perf_counter() - t0), 1))
     if fc is not None:
         res["flip_check"] = fc
@@ -210,15 +228,18 @@ async def measure(image: UploadFile = IMG,
 @app.post("/v1/visualize", tags=["功能"], dependencies=[Depends(auth)],
           summary="② 視覺化：上傳照片 → 直接回傳標註好的圖片",
           description=f"圖上會畫出每隻{ZH}的輪廓、眼睛（黃 = 右眼、洋紅 = 左眼）、雙眼距離與右眼連線；"
-                      "標籤格式為 `keypoint / 質心`。灰色眼睛 = 未通過可量測性檢查。",
+                      "像素標籤格式為 `keypoint / 質心`，下方 `~xx mm` / `~xx cm` 為質心的公制估計值。"
+                      "灰色眼睛 = 未通過可量測性檢查。",
           response_class=Response, responses={200: {"content": {"image/jpeg": {}}, "description": "標註後的 JPEG"}})
 async def visualize(image: UploadFile = IMG):
     bgr = await _read(image)
     with _lock:
         animals = P.process(bgr)
         per, pairs = P.measure(animals)
+        MM.add_mm(bgr, animals, per, pairs)
     with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
         P.draw(bgr, animals, per, pairs, f.name)
+        MM.annotate(f.name, animals, per, pairs)
         data = open(f.name, "rb").read()
     return Response(data, media_type="image/jpeg")
 
@@ -226,4 +247,5 @@ async def visualize(image: UploadFile = IMG):
 @app.get("/health", tags=["系統"], summary="服務狀態（不需登入）")
 def health():
     return dict(status="ok", species=P.SPECIES, refine=P.REFINE, eye_box_half_iod=P.EYE_HALF,
-                det_conf=P.DET_CONF, device=P.DEV)
+                det_conf=P.DET_CONF, device=P.DEV, metric_mm=MM.ENABLED,
+                metric_model=MM.MODEL_NAME if MM.ENABLED else None)

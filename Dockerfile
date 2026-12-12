@@ -1,4 +1,4 @@
-# EyeCatch API (pipeline v3) — GPU 推論映像
+# EyeCatch API (pipeline v3 + 公制估計 Depth Pro) — GPU 推論映像
 # 權重不打包進映像: 以 volume 掛載 ./models；容器第一次啟動時自動下載 (scripts/docker-entrypoint.sh)
 # 沒有 GPU 時啟動即顯示錯誤並停止
 FROM pytorch/pytorch:2.4.1-cuda12.1-cudnn9-runtime
@@ -14,9 +14,10 @@ WORKDIR /app
 COPY requirements.txt .
 # torch / torchvision 已由 base image 提供 (2.4.1 / 0.19.1, CUDA 12.1)
 RUN grep -vE '^(torch|torchvision)==' requirements.txt > /tmp/req.txt \
-    && pip install --no-cache-dir -r /tmp/req.txt
+    && pip install --no-cache-dir -r /tmp/req.txt \
+    && pip install --no-cache-dir --no-deps "depth_pro @ https://github.com/apple/ml-depth-pro/archive/9e65e4dbe9568d23c546fcec53302b10445e109e.zip"
 
-COPY pipeline.py ./
+COPY pipeline.py metric.py ./
 COPY api/ api/
 COPY tools/ tools/
 COPY scripts/ scripts/

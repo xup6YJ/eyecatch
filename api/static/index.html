@@ -96,9 +96,9 @@
       <div><img id="vis" alt="標註結果"></div>
       <div>
         <h2 id="iodTitle">每隻的雙眼距離（像素）</h2>
-        <table id="iodTable"><thead><tr><th>編號</th><th>可量測</th><th>質心</th><th>keypoint</th></tr></thead><tbody></tbody></table>
+        <table id="iodTable"><thead><tr><th>編號</th><th>可量測</th><th>質心 px</th><th>keypoint px</th><th class="mmcol">約 mm*</th></tr></thead><tbody></tbody></table>
         <h2>兩兩右眼距離（像素）</h2>
-        <table id="rrTable"><thead><tr><th>配對</th><th>兩隻皆可量測</th><th>質心</th><th>keypoint</th></tr></thead><tbody></tbody></table>
+        <table id="rrTable"><thead><tr><th>配對</th><th>兩隻皆可量測</th><th>質心 px</th><th>keypoint px</th><th class="mmcol">約 cm*</th></tr></thead><tbody></tbody></table>
         <div class="note" id="note"></div>
       </div>
     </div>
@@ -182,23 +182,30 @@ $("run").addEventListener("click", function () {
     return call("/v1/visualize").then(function (r) { return r.blob(); }).then(function (b) {
       var s = res["摘要"];
       var old = $("vis").src; $("vis").src = URL.createObjectURL(b); if (old) URL.revokeObjectURL(old);
+      var mm = s["每隻雙眼距離_mm"], rrmm = s["兩兩右眼距離_mm"];
+      Array.prototype.forEach.call(document.querySelectorAll(".mmcol"), function (th) { th.classList.toggle("hidden", !mm); });
       var tb = $("iodTable").tBodies[0]; tb.textContent = "";
-      s["每隻雙眼距離_px"].forEach(function (a) {
+      s["每隻雙眼距離_px"].forEach(function (a, i) {
         var tr = document.createElement("tr"); var d = a["可量測"] ? "" : "dim";
         cell(tr, "#" + a["編號"]); cell(tr, a["可量測"] ? "是" : "否", a["可量測"] ? "yes" : "no");
-        cell(tr, num(a["質心"]), d); cell(tr, num(a["keypoint"]), d); tb.appendChild(tr);
+        cell(tr, num(a["質心"]), d); cell(tr, num(a["keypoint"]), d);
+        if (mm) { var v = mm[i]["質心"]; cell(tr, v === null ? "—" : v.toFixed(0), d); }
+        tb.appendChild(tr);
       });
       if (!s["每隻雙眼距離_px"].length) { var tr0 = document.createElement("tr"); cell(tr0, "沒有偵測到" + cfg.species_zh); cell(tr0, ""); cell(tr0, ""); cell(tr0, ""); tb.appendChild(tr0); }
       var tb2 = $("rrTable").tBodies[0]; tb2.textContent = "";
-      s["兩兩右眼距離_px"].forEach(function (p) {
+      s["兩兩右眼距離_px"].forEach(function (p, i) {
         var tr = document.createElement("tr"); var d = p["兩隻皆可量測"] ? "" : "dim";
         cell(tr, p["配對"]); cell(tr, p["兩隻皆可量測"] ? "是" : "否", p["兩隻皆可量測"] ? "yes" : "no");
-        cell(tr, num(p["質心"]), d); cell(tr, num(p["keypoint"]), d); tb2.appendChild(tr);
+        cell(tr, num(p["質心"]), d); cell(tr, num(p["keypoint"]), d);
+        if (rrmm) { var v = rrmm[i]["質心"]; cell(tr, v === null ? "—" : (v / 10).toFixed(0), d); }
+        tb2.appendChild(tr);
       });
       if (!s["兩兩右眼距離_px"].length) { var tr1 = document.createElement("tr"); cell(tr1, "需要至少 2 隻"); cell(tr1, ""); cell(tr1, ""); cell(tr1, ""); tb2.appendChild(tr1); }
       $("note").textContent = "共偵測到 " + res.n_animals + " 隻" + cfg.species_zh + "，耗時 " + res.time_ms + " ms。" +
         "編號對應圖上的 #0、#1…；左右是" + cfg.species_zh + "自己的左右（正面朝鏡頭時，牠的右眼在畫面左邊）。" +
-        "建議採用「質心」（眼睛 mask 質心，最終測試中較準）。「可量測＝否」表示側臉、太小或看不清眼睛，灰色數值僅供參考。";
+        "建議採用「質心」（眼睛 mask 質心，最終測試中較準）。「可量測＝否」表示側臉、太小或看不清眼睛，灰色數值僅供參考。" +
+        (mm ? "　* mm / cm 為估計值：由 Depth Pro 從單張照片估計深度與焦距後換算（質心），雙眼距離約 ±13%，右眼距離誤差可能更大；像素值才是主要量測結果。" : "");
       $("result").classList.remove("hidden");
       $("status").textContent = "完成";
     });
