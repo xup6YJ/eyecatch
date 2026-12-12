@@ -42,7 +42,7 @@ flowchart LR
 | 輪廓精修 | `contour()` | SAM 2.1-L bbox prompt；與 YOLO mask IoU < 0.5 時退回（`mask_src`） |
 | 眼鼻定位 | `keypoints()` | ViTPose++-H AP-10K（索引 0=L_Eye, 1=R_Eye, 2=Nose），輸入 YOLO bbox |
 | 閘門 | `gate()` | 5 條件，結果寫入 `gate_checks` 與 `measurable` |
-| 眼睛分割 | `eye_masks()` | SAM 2.1-L，正點 + 方框（`EYE_BOX_PRIOR`：貓 0.20、羊 0.10），multimask 取預測分數最高者（v3.2，SAM 標準做法；v3/v3.1 為「含 kp 且面積 ≤1.2× 方框」中分數最高者）；失敗則眼睛框用 prompt 方框、無質心 |
+| 眼睛分割 | `eye_masks()` | SAM 2.1-L，正點 + 方框（`EYE_BOX_PRIOR`：貓 0.20、羊 0.10），multimask 取「含 kp 且面積 ≤1.2× 方框」中分數最高者；失敗則眼睛框用 prompt 方框、無質心 |
 | 量測 | `measure()` | 每隻 IOD、每對 R–R，各以 `kp` / `centroid` 計算 |
 | 驗證 | `flip_check()`、`gt_iou()` | 翻轉一致性（mask IoU 匈牙利配對）、COCO GT 輪廓 IoU（僅 val） |
 | 視覺化 | `draw()` | 輪廓、眼睛 mask/框、kp 與質心、IOD 與 R–R 標註 |

@@ -7,7 +7,7 @@
 圖片：前 4 列 = 全部 4 對可報告 R-R 的圖；後 2 列 = 失敗案例（身分錯置 333772、閉眼 187236）。
 
 用法: python tools/make_final_test_fig.py
-需要：outputs/<PIPELINE_VERSION>_cat/{json,final_test.csv,final_test_pairs.csv}（預設 v3.2）與 data/coco/val_ge2 原圖。
+需要：outputs/<PIPELINE_VERSION>_cat/{json,final_test.csv,final_test_pairs.csv}（預設 v3.1）與 data/coco/val_ge2 原圖。
 """
 import itertools
 import json
@@ -21,7 +21,7 @@ from pycocotools import mask as mask_utils
 from pycocotools.coco import COCO
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-VER = os.environ.get("PIPELINE_VERSION", "v3.2")
+VER = os.environ.get("PIPELINE_VERSION", "v3.1")
 OUT = os.path.join(ROOT, "outputs", f"{VER}_cat")
 IDS = [402473, 413395, 551815, 555705, 333772, 187236]
 NOTES = {  # 失敗案例的說明（其餘列自動產生）

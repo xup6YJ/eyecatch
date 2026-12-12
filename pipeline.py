@@ -48,9 +48,9 @@ IN_MASK_R, EYE_AREA_CAP = 0.15, 1.2                     # 眼在自身輪廓內�
 # 版本（README §7.10 / ablation log §10）：
 #   v3   = 最終測試前凍結的版本（最小 IOD 15 px）
 #   v4   = 實驗：3 個參數改成開發資料最佳值 → 新增的小臉精密度差，未採用
-#   v3.1 = v3 + 最小 IOD 20 px（COCO train 翻轉一致性分組分析）+ 依 IOD 的可信度標記
-#   v3.2 = 預設：v3.1 + 輪廓內半徑 0.28（COCO/AP-10K OKS 換算）+ 眼睛 mask 以 SAM 標準選法（取預測分數最高）
-VERSION = os.environ.get("PIPELINE_VERSION", "v3.2")
+#   v3.1 = 預設（最終版本）：v3 + 最小 IOD 20 px（COCO train 翻轉一致性分組分析）+ 依 IOD 的可信度標記
+#   v3.2 = 實驗（未採用，README §7.2.7）：v3.1 + 輪廓內半徑 0.28（COCO/AP-10K OKS 換算）+ 眼睛 mask 以 SAM 標準選法（取預測分數最高）
+VERSION = os.environ.get("PIPELINE_VERSION", "v3.1")
 CONF_TIERS = None
 EYE_SELECT = "rule"                                     # rule = 含 kp、面積 ≤ EYE_AREA_CAP × 方框、取最高分；sam = 只取最高分
 if VERSION in ("v3.1", "v3.2"):
