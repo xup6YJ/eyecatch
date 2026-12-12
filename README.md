@@ -491,12 +491,9 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 | 雙眼距離的一致性界限（Bland–Altman） | +2.2 ± 5.7 px | **+0.4 ± 6.3 px** |
 | 右眼距離 MAPE（兩隻都通過閘門，4 對） | 1.9% [0.4, 4.0] | **1.0%** [0.2, 1.8] |
 
-完整數字（含閘門 precision / recall、敏感度分析）：[`samples/gt/final_test_v3.1.txt`](samples/gt/final_test_v3.1.txt)；盲標 ground truth：[`samples/gt/cat_val_eyes_gt.json`](samples/gt/cat_val_eyes_gt.json)。
-
-**「排除開發期間看過的 3 張」是什麼**：凍結之前做整合測試時，目視檢查過 3 張測試圖（39769、49810、63552），其中 63552 讓我們加上「雙眼都在自己的輪廓內」這個條件。為了確認結果不是靠這 3 張撐起來的，把它們排除後重算一次：雙眼距離 MAPE 7.0%（質心），結論相同。
-
 ![最終測試：ground truth vs pipeline](docs/figs/final_test_gt_vs_pred.jpg)
 *圖 7　最終測試（左：盲標 ground truth；右：pipeline 的 SAM 質心）。圖上標出雙眼距離（IOD）與右眼距離（R-R），單位為像素；同一隻貓在兩欄用同一個代號與顏色，右欄另標可信度。前 4 列為成功案例，後 2 列為失敗案例。*
+盲標 ground truth：[`samples/gt/cat_val_eyes_gt.json`](samples/gt/cat_val_eyes_gt.json)
 
 **發現與失敗分析**：
 1. **SAM 質心比 keypoint 準**，與開發資料的結論一致（中位 NME 0.054 vs 0.125）。
