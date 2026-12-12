@@ -1,7 +1,7 @@
 """繪製系統架構圖 -> docs/architecture.png
 
 設計目標：一讀就懂。主流程 5 步由左到右，每步 = 白話標題 + 使用的模型 + 真實範例縮圖 + 對應題號；
-門檻等細節放在 docs/architecture.md 的表格，不放進圖裡。
+門檻等細節放在 README §3.1 的表格，不放進圖裡。
 範例：COCO val 551815（兩隻貓），pipeline 輸出 samples/json/val2017_551815.json。
 
 用法: python tools/make_arch_fig.py

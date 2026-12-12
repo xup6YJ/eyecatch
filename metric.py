@@ -1,7 +1,7 @@
 """
 公制距離（mm）估計 —— 疊加在 pipeline.py 的 pixel 量測之上；不修改凍結的 pipeline.py（sha256 fd613bea767a）
 
-方法（選擇與驗證見 docs/metric_distance.md、README §7.3）：
+方法（選擇與驗證見 README §7.3）：
   Depth Pro（Apple）由單張影像同時估「度量深度 Z（公尺）」與「焦距 f（px）」；COCO 圖沒有 EXIF，一律由模型自估。
   頭部深度 Z_head = 以雙眼中點為圓心、半徑 0.5·IOD_px 的圓 ∩ 該隻自己的輪廓 mask，取深度中位數（雙眼共用）
   IOD_mm = IOD_px · Z_head / f · 1000

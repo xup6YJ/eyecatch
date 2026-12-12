@@ -1,5 +1,5 @@
 """
-人類瞳距當尺：從 COCO person keypoint 人工標注挑出正面人臉（事前登記準則見 docs/metric_distance.md §7）
+人類瞳距當尺：從 COCO person keypoint 人工標注挑出正面人臉（事前登記準則見 README §7.3）
 
 條件：鼻子、雙眼、雙耳皆 v=2（可見）；非 iscrowd；IPD_px ≥ 15。
   H1 同場景：本專案 512 張貓圖（outputs/v3_cat/json）中的人臉

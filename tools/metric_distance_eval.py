@@ -1,5 +1,5 @@
 """
-公制距離擴充的評估：依 docs/metric_distance.md 事前登記的 T1 / T2 / T3 準則。
+公制距離擴充的評估：依 README §7.3 事前登記的 T1 / T2 / T3 準則。
 
 輸入：outputs/<PIPELINE_VERSION>_cat/{per_animal,pairs}.csv、json（貓 mask；預設 v3.1）
       outputs/metric_depth/<model>/<image_id>.npz（tools/metric_depth_infer.py 的輸出）
@@ -102,7 +102,7 @@ def main():
     pr = pr[pr.both_measurable & ~pr.excluded]
     out = []
     P = lambda s="": out.append(s)
-    P("公制距離擴充評估（準則見 docs/metric_distance.md）")
+    P("公制距離擴充評估（準則見 README §7.3）")
     P(f"可量測貓：{pc[pc.eye_def=='centroid'].groupby('split').size().div(len(MODELS)).to_dict()}")
 
     # ---- 焦距 ----

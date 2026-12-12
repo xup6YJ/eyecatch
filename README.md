@@ -491,6 +491,8 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 | 雙眼距離的一致性界限（Bland–Altman） | +2.2 ± 5.7 px | **+0.4 ± 6.3 px** |
 | 右眼距離 MAPE（兩隻都通過閘門，4 對） | 1.9% [0.4, 4.0] | **1.0%** [0.2, 1.8] |
 
+完整數字（含閘門 precision / recall、敏感度分析）：[`samples/gt/final_test_v3.1.txt`](samples/gt/final_test_v3.1.txt)；盲標 ground truth：[`samples/gt/cat_val_eyes_gt.json`](samples/gt/cat_val_eyes_gt.json)。
+
 **「排除開發期間看過的 3 張」是什麼**：凍結之前做整合測試時，目視檢查過 3 張測試圖（39769、49810、63552），其中 63552 讓我們加上「雙眼都在自己的輪廓內」這個條件。為了確認結果不是靠這 3 張撐起來的，把它們排除後重算一次：雙眼距離 MAPE 7.0%（質心），結論相同。
 
 ![最終測試：ground truth vs pipeline](docs/figs/final_test_gt_vs_pred.jpg)
@@ -684,7 +686,7 @@ P(u, v, Z) = \left( \frac{(u - c_x) Z}{f},\ \frac{(v - c_y) Z}{f},\ Z \right),
 ├── scripts/             # 模型下載、資料準備、Docker 啟動
 ├── configs/             # 人工排除清單
 ├── samples/             # 範例圖、標註圖、CSV、API 回應、盲標 ground truth
-├── docs/                # 架構圖、設計說明、圖表
+├── docs/                # 架構圖與 README 的圖表
 ├── Dockerfile、docker-compose.yml
 └── requirements.txt、.env.example
 ```

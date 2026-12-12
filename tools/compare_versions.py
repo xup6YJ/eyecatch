@@ -1,4 +1,4 @@
-"""v3.1 vs v3.2 配對比較（準則見 ablation log §10.9）
+"""v3.1 vs v3.2 配對比較（結果見 README §7.2.4）
 主要：COCO val 人工 GT，質心 IOD 絕對相對誤差（同一隻貓配對；以圖片為單位 bootstrap）
 次要：COCO train 翻轉一致性（同一批貓配對；以圖片為單位 bootstrap）
 用法：python tools/compare_versions.py [v3.1] [v3.2]  -> outputs/compare_<a>_vs_<b>.txt

@@ -8,7 +8,7 @@
 焦距一律由模型自行估計（COCO / Open Images 的 EXIF 已被移除，實測 0/400、0/500 張有 FocalLength），
 Depth Pro 刻意傳 f_px=None，避免讀到任何 EXIF。
 
-兩個模型的 numpy 需求互斥，各自一個 venv（見 docs/metric_distance.md）：
+兩個模型的 numpy 需求互斥，各自一個 venv（見 README §7.3）：
   $ENVS/env_depthpro/bin/python tools/metric_depth_infer.py --model depthpro
   $ENVS/env_unidepth/bin/python tools/metric_depth_infer.py --model unidepth
 環境變數：WY_ROOT（資料所在的專案根目錄，預設為本檔上一層）、DEPTH_WEIGHTS（Depth Pro 權重路徑）

@@ -1,5 +1,5 @@
 """
-人類瞳距當尺的評估（準則見 docs/metric_distance.md §7）
+人類瞳距當尺的評估（準則見 README §7.3）
 
 輸入：outputs/metric_depth/human_faces.csv、outputs/metric_depth_human/<model>/<image_id>.npz
 輸出：outputs/metric_depth_human/human_ipd_mm.csv、report.txt

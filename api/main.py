@@ -4,7 +4,7 @@
 頁面:  http://localhost:8000/docs  (Swagger UI; 頁首即顯示測試帳號)
 驗證:  HTTP Basic (API_USER / API_PASSWORD); 若設定 API_KEY 則另可用 header `X-API-Key`
 設定:  SPECIES / REFINE / FLIP 等由環境變數讀取 (見 .env.example), 於 import pipeline 時生效
-公制:  METRIC=1 (預設) 時另以 Depth Pro 估計 mm (metric.py; 驗證見 docs/metric_distance.md)
+公制:  METRIC=1 (預設) 時另以 Depth Pro 估計 mm (metric.py; 驗證見 README §7.3)
 """
 import os, sys, secrets, tempfile, threading, time
 from typing import Optional
