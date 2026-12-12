@@ -162,7 +162,7 @@ python tools/run_folder.py samples/images outputs/demo
 | 背景啟動 | `docker compose up -d --build` |
 | 查看紀錄 | `docker compose logs -f eyecatch-api` |
 | 停止 | `docker compose down` |
-| 不用 compose | `docker build -t eyecatch:v3 .` 後 `docker run --gpus all -p 8000:8000 -v $PWD/models:/app/models eyecatch:v3` |
+| 不用 compose | `docker build -t eyecatch:v3.1 .` 後 `docker run --gpus all -p 8000:8000 -v $PWD/models:/app/models eyecatch:v3.1` |
 
 **表 8**　疑難排解。
 

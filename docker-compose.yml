@@ -1,7 +1,7 @@
 services:
   eyecatch-api:
     build: .
-    image: eyecatch:v3
+    image: eyecatch:v3.1
     env_file:
       - path: .env          # cp .env.example .env
         required: false

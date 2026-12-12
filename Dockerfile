@@ -1,4 +1,4 @@
-# EyeCatch API (pipeline v3 + 公制估計 Depth Pro) — GPU 推論映像
+# EyeCatch API (pipeline v3.1 + 公制估計 Depth Pro) — GPU 推論映像
 # 權重不打包進映像: 以 volume 掛載 ./models；容器第一次啟動時自動下載 (scripts/docker-entrypoint.sh)
 # 沒有 GPU 時啟動即顯示錯誤並停止
 FROM pytorch/pytorch:2.4.1-cuda12.1-cudnn9-runtime
