@@ -2,12 +2,12 @@
 
 ![architecture](architecture.png)
 
-（PNG 由 `python tools/make_arch_fig.py` 產生；以下為同內容的 Mermaid 版本）
+（PNG 由 `python tools/make_arch_fig.py` 產生，只畫主流程與範例輸出；以下 Mermaid 版本與表格補上各步驟的門檻與細節）
 
 ```mermaid
 flowchart LR
     subgraph SVC[服務層]
-        API["FastAPI<br/>GET /health · POST /v1/measure<br/>Swagger /docs · Basic / API-Key"]
+        API["FastAPI<br/>網頁 / ：登入 → 上傳 → 結果<br/>POST /v1/measure · /v1/visualize<br/>Swagger /docs · GET /health"]
         DOCKER["Docker (CUDA 12.1)<br/>models/ 以 volume 掛載"]
         BATCH["批次: pipeline.py --all<br/>tools/run_folder.py"]
     end

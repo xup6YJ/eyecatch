@@ -56,7 +56,7 @@ docker compose up --build
 
 ![architecture](docs/architecture.png)
 
-Mermaid 版本與各函式對應見 [docs/architecture.md](docs/architecture.md)。
+由左到右 5 步，每步的縮圖是 pipeline 對同一張 COCO 照片的實際輸出，下方標出對應的題號。各步驟的門檻、Mermaid 細節版與函式對應見 [docs/architecture.md](docs/architecture.md)。
 
 ## 4. 本地執行（不使用 Docker）
 
@@ -444,11 +444,19 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
    - 原本 0.30 的方框太大；最佳方框大小與物種有關。
 9. **整合時的失敗案例**：一隻貓在圓形鏡框前。SAM 2 分割出了鏡框，ViTPose 把前景貓的眼睛點到後面那隻臉上，產生 R–R = 2.6 px 的假量測。為此加了兩個防護：精修一致性檢查、眼睛須在自身輪廓內。
 10. **人工排除**：拼貼、鏡子倒影、畫作上的貓，R–R 沒有物理意義，而且所有自動檢查都會通過，只能人工排除（21 張）。
-11. **驗證流程**：
-    - 所有參數只在 Animal-Pose 上用 CV 調整。
-    - 調整完後**凍結 pipeline**（記錄 sha256）。
-    - 再由人工盲標 COCO val 17 張 / 35 隻作為最終測試，只評一次。
-    - COCO test2017 的標註不公開，所以以 val 作為測試集。
+11. **驗證流程**：量測參數在 Animal-Pose（開發集）上以交叉驗證選定；pipeline 凍結後，在人工盲標的 COCO val 上做一次性最終測試。
+    - **名詞釐清**：Animal-Pose 的 "test" split 在本專案中是**開發 / 驗證集**（我們在上面選參數），不是測試集。真正的測試集只有 COCO val 人工盲標。
+    - 在 Animal-Pose 上以 2-fold CV 選定的量測參數：
+      - 姿態模型：AP-10K 動物 head（人體 head IOD bias −19.5%，AP-10K +1.6%）。
+      - 眼睛分割：SAM 2.1 multimask，方框半邊長貓 0.20·IOD（held-out NME 質心 0.062 vs keypoint 0.097）。
+      - 閘門正面度門檻：0.90。
+    - **不是每個元件都由 Animal-Pose 決定**：
+      - keypoint 與質心：Animal-Pose 上 IOD 兩者無顯著差異，只有 R–R 質心較佳（σ_RR −16%）→ 兩者並報、質心為主要報告值。
+      - 輪廓模型（YOLO11x-seg + SAM 2.1）：由實驗 A 以 COCO GT mask 決定。
+      - 兩個防護（精修一致性、眼睛須在自身輪廓內）：來自 COCO 冒煙測試的失敗案例；門檻為事前設定的保守值，未在 GT 上調整。其中 1 張（63552）屬於 val，已揭露並做排除敏感度分析。
+      - 拼貼 / 鏡像 / 畫作：人工排除。
+    - 調整完後**凍結 pipeline**（記錄 sha256），再由人工盲標 COCO val 17 張 / 35 隻作為最終測試，只評一次。COCO test2017 的標註不公開，所以以 val 作為測試集。
+    - 最終測試確認了開發集的結論（質心優於 keypoint：NME 中位 0.053 vs 0.117），也發現開發集看不到的問題（閉眼的貓、偵測合併）。
 12. **視覺化比較**：第一欄一律放 Ground Truth。挑圖用「模型間差異最大」或固定亂數種子，不挑好看的。
 
 ### 8.2 量測方法與公式
@@ -481,7 +489,7 @@ v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對
 
 | 層次 | 資料 | 回答的問題 |
 |---|---|---|
-| 開發集 | Animal-Pose test 貓 200 隻（外部 GT、無洩漏） | 準確度、選參數（CV） |
+| 開發集 | Animal-Pose 的 test split 貓 200 隻（外部 GT、無洩漏；本專案作為開發集，非測試集） | 準確度、選參數（CV） |
 | 精密度 | COCO 量測集的水平翻轉 | IOD 不變、L/R 互換是否正確；只驗證，不篩選 |
 | 輪廓準確度 | COCO val GT mask | mask AP、IoU |
 | 最終測試 | COCO val 人工盲標（凍結後只評一次） | COCO 情境、多隻貓 R–R 的真實準確度 |

@@ -1,0 +1,316 @@
+{
+ "image_id": 551815,
+ "split": "val2017",
+ "file": "000000551815.jpg",
+ "size": [
+  640,
+  480
+ ],
+ "species": "cat",
+ "config": {
+  "det_conf": 0.25,
+  "refine": true,
+  "eye_half": 0.2,
+  "refine_min_iou": 0.5,
+  "gate": {
+   "eye_score": 0.5,
+   "nose_score": 0.5,
+   "min_iod_px": 15.0,
+   "frontal": 0.9,
+   "eyes_in_own_mask": true
+  }
+ },
+ "n_gt": 2,
+ "animals": [
+  {
+   "det_score": 0.9558794498443604,
+   "box": [
+    20.76483154296875,
+    115.52510070800781,
+    636.5570678710938,
+    479.61712646484375
+   ],
+   "mask_area": 100991,
+   "mask_src": "sam2",
+   "refine_iou_vs_yolo": 0.848152853792025,
+   "frontal_ratio": 1.3112614707018195,
+   "gate_checks": {
+    "eye_score": true,
+    "nose_score": true,
+    "resolution": true,
+    "frontal": true,
+    "eyes_in_own_mask": true
+   },
+   "measurable": true,
+   "nose": {
+    "kp": [
+     215.75009155273438,
+     271.0633544921875
+    ],
+    "kp_score": 0.9302905201911926
+   },
+   "eyes": {
+    "left": {
+     "kp": [
+      204.05892944335938,
+      225.506103515625
+     ],
+     "kp_score": 0.8643203377723694,
+     "prompt_box": [
+      190.03828752335664,
+      211.48546159562227,
+      218.0795713633621,
+      239.52674543562773
+     ],
+     "mask_score": 0.7052456736564636,
+     "mask_area": 858,
+     "eye_box": [
+      187,
+      206,
+      223,
+      239
+     ],
+     "eye_box_src": "mask",
+     "centroid": [
+      204.96736596736596,
+      222.53729603729604
+     ],
+     "centroid_kp_offset_px": 3.104685936053936
+    },
+    "right": {
+     "kp": [
+      156.12045288085938,
+      276.656494140625
+     ],
+     "kp_score": 0.8757829070091248,
+     "prompt_box": [
+      142.09981096085664,
+      262.63585222062227,
+      170.1410948008621,
+      290.67713606062773
+     ],
+     "mask_score": 0.854153573513031,
+     "mask_area": 423,
+     "eye_box": [
+      141,
+      260,
+      173,
+      281
+     ],
+     "eye_box_src": "mask",
+     "centroid": [
+      155.66193853427896,
+      269.98581560283685
+     ],
+     "centroid_kp_offset_px": 6.686418141316582
+    }
+   }
+  },
+  {
+   "det_score": 0.8585889339447021,
+   "box": [
+    250.221435546875,
+    122.93841552734375,
+    639.5673828125,
+    353.7032165527344
+   ],
+   "mask_area": 51990,
+   "mask_src": "sam2",
+   "refine_iou_vs_yolo": 0.9578009135122141,
+   "frontal_ratio": 1.2086691512454302,
+   "gate_checks": {
+    "eye_score": true,
+    "nose_score": true,
+    "resolution": true,
+    "frontal": true,
+    "eyes_in_own_mask": true
+   },
+   "measurable": true,
+   "nose": {
+    "kp": [
+     329.25067138671875,
+     319.4203796386719
+    ],
+    "kp_score": 0.9509900212287903
+   },
+   "eyes": {
+    "left": {
+     "kp": [
+      381.253173828125,
+      266.7493591308594
+     ],
+     "kp_score": 0.9226389527320862,
+     "prompt_box": [
+      365.0108584449256,
+      250.50704374765994,
+      397.4954892113244,
+      282.9916745140588
+     ],
+     "mask_score": 0.8694063425064087,
+     "mask_area": 479,
+     "eye_box": [
+      358,
+      254,
+      392,
+      279
+     ],
+     "eye_box_src": "mask",
+     "centroid": [
+      373.6617954070981,
+      266.2484342379958
+     ],
+     "centroid_kp_offset_px": 7.607887491250319
+    },
+    "right": {
+     "kp": [
+      300.041748046875,
+      266.5926818847656
+     ],
+     "kp_score": 0.9235756993293762,
+     "prompt_box": [
+      283.7994326636756,
+      250.35036650156619,
+      316.2840634300744,
+      282.83499726796504
+     ],
+     "mask_score": 0.8535482287406921,
+     "mask_area": 434,
+     "eye_box": [
+      283,
+      251,
+      313,
+      279
+     ],
+     "eye_box_src": "mask",
+     "centroid": [
+      299.4585253456221,
+      264.2073732718894
+     ],
+     "centroid_kp_offset_px": 2.455574453751734
+    }
+   }
+  }
+ ],
+ "per_animal": [
+  {
+   "animal": 0,
+   "measurable": true,
+   "IOD_kp_px": 70.10320960001367,
+   "IOD_kp_norm_bbox_diag": 0.09799488909437597,
+   "IOD_centroid_px": 68.42797076723025,
+   "IOD_centroid_norm_bbox_diag": 0.09565312978603795
+  },
+  {
+   "animal": 1,
+   "measurable": true,
+   "IOD_kp_px": 81.21157691599714,
+   "IOD_kp_norm_bbox_diag": 0.1794352400412609,
+   "IOD_centroid_px": 74.23133582041822,
+   "IOD_centroid_norm_bbox_diag": 0.1640125468231914
+  }
+ ],
+ "right_eye_pairs": [
+  {
+   "a": 0,
+   "b": 1,
+   "both_measurable": true,
+   "RR_kp_px": 144.27272617991446,
+   "RR_centroid_px": 143.91264285796515
+  }
+ ],
+ "time_ms": 133.30846512690187,
+ "coco_results": [
+  {
+   "image_id": 551815,
+   "category_id": 17,
+   "score": 0.9558794498443604,
+   "segmentation": {
+    "size": [
+     480,
+     640
+    ],
+    "counts": "V`;7f>6L3L3N2O2M2N2O1N2O1N2O1N2N2O1O1N2O001O1N2O1O001O001O001O0O2O001O1O001O001O1O001O001O0000000O2O00000000000000000000000O2O0O2M3M4K4N2N2M3M3M4L3N3M1O3L3O1N1N4M2N2WFZMU7i2_HfM[7\\2[HQN`7R2XH^N]7e1]HfN[7\\1cHlNU7V1iHmNT7V1hHQOR7Q1lHWOl6l0PIZOl6`4L4L4L3N1N2N1O2N2N1O1N3M2O1N2N2N2N2N2K5M3M3M3N2M3M3M3L4L4H8H8K4L5M3N2O1O1O1000O2O1O1O1O2N2M4M2N3M3M2N3M2N3M2N3M2M3N1O2N3M2N2N2N1O2N2N1O2N2O3L2N2N1O1O010O1O10O01O1O10O0001O0100O0001O001O001O1O1O2N1O2N1O1O3M1O1O1O1O2N1O1O1O2N2N2N1O001O1O1O2N2N2N2N1O2N1O1O002N2N1O1O2N1O001O2hIaHk4`7aJTHO0Jf0OZO_5m7gJTHOn0Z5o6fJUHMm0]5_8O1O1O00001O1O0000001O1O001O001O1M200O2O0O100O2O001N101N101O001O1N101O001N2O000000001N100000000O1000000O1000000O1000000O10000000O10000O010O10000O1000000000000O100000O1000O1000O1001N001000000O10000O10000O10O01O1O100O100O1O1N2O010O100N2O100O100O001O100O1O1O01001L2100O02O00O01000000O1O1O100000000000O10O10O01000O10000O10000O10O010001N100O10000O1O10000O2O0O101O00001N101O1O0O2O0O11O01N2O1O1O001O001O0O101O001O00010O00000000001O00000000001O0000000O2O00010N101O0001O0000O110O0000001O001O00001O001O000010O000100O00001O10O0001O0001O01O01O01O010O00100O001O010O1O10O0100O001O1O01O01O01O000000001O000010O01O00001O00001O01O01O00001O0010O0000000000010O000O100O101O000O2O000O100O10001N10001O00000O2O001O001O0nMhD=W;CiD=W;BkD=V;CkD;U;ElD:U;EmD9S;GnD8R;HPE7P;HQE7o:JQE6o:IRE6n:JSE5m:LTE2m:MTE3k:MWE1j:NXE0h:1YEMh:2[EKe:5\\EKc:5^EJc:6]EIc:7_EEd::^ECc:>^E_Od:`0^E\\Od:e0^EXOc:g0aESOa:n0bElN`:U1aEbNf:^1^1001O01O000O11O000PE"
+   }
+  },
+  {
+   "image_id": 551815,
+   "category_id": 17,
+   "score": 0.8585889339447021,
+   "segmentation": {
+    "size": [
+     480,
+     640
+    ],
+    "counts": "`gh33\\>k0A8J6K4K4M4M3L4M2M3M4XM_NhGf1R8gNcG^1X8lN`GW1]8UOWGn0e8^OoFg0n8@iFc0V9e2N101O1O000010O0100O01O010O1000O0100O100O100O1O100O1O101N1O1O1O2N1O2N1O1O2N1O1N3N1O2N1O1N2N100000O10000O10O100000O100000O10O1000O1O0100000O010O100000O10O10000O1O100O100O2N1O100O1O1O1N2O1O001N10100O00100N2O2O0O101N10000O2N100O100O0001O001N2N100O2N2O001O1N2O2N1N2O1O1O1O100O00100O1O100O1O10000O100O101O01O001O101N1O2N3N1N4M2M4L3N5JV1kN2M100O2O1O0O011N10000O0100O0100O10O0010O000001N100000000000000O2O0O101N100O2O0O10000O101O001O0O1000000O2O00001N10001O001N10001N101O0O2O001O0O101O0O2O000O2O000O101N101N100O2O1O0O2O001N2O0O2N2N2O0O2O0O2N100O100O100O100O2O000O100O1O10000O2O0O100O1O2O000O101N10000O10000O2N100O10000O2O00000O2O00000O10001O000O2O0000001O00001N101O000O2O000O2O001O00001N101O001O001O000010O01N101O00001O00000000001O0001O00hJ"
+   }
+  }
+ ],
+ "gt_mask_iou": [
+  {
+   "animal": 0,
+   "mask_iou": 0.9745865581634734
+  },
+  {
+   "animal": 1,
+   "mask_iou": 0.9554430188394021
+  }
+ ],
+ "flip_check": {
+  "per_animal": [
+   {
+    "animal": 0,
+    "flip_animal": 2,
+    "mask_iou": 0.9942732236113309,
+    "kp": {
+     "IOD": 70.10320960001367,
+     "IOD_flip": 75.80525162060962,
+     "IOD_rel_diff": 0.08133781681509261,
+     "err_Lflip_vs_mirR": 21.509633824281416,
+     "err_Rflip_vs_mirL": 16.97452989627564
+    },
+    "centroid": {
+     "IOD": 68.42797076723025,
+     "IOD_flip": 72.26599617467647,
+     "IOD_rel_diff": 0.056088546312471274,
+     "err_Lflip_vs_mirR": 14.297135350540232,
+     "err_Rflip_vs_mirL": 14.644388982723548
+    }
+   },
+   {
+    "animal": 1,
+    "flip_animal": 0,
+    "mask_iou": 0.9954549813021383,
+    "kp": {
+     "IOD": 81.21157691599714,
+     "IOD_flip": 75.75637187516895,
+     "IOD_rel_diff": 0.06717275107797616,
+     "err_Lflip_vs_mirR": 8.263273719848815,
+     "err_Rflip_vs_mirL": 13.78350752013561
+    },
+    "centroid": {
+     "IOD": 74.23133582041822,
+     "IOD_flip": 75.62354529825599,
+     "IOD_rel_diff": 0.018755010433946992,
+     "err_Lflip_vs_mirR": 3.3601574557653606,
+     "err_Rflip_vs_mirL": 1.7071783354825092
+    }
+   }
+  ],
+  "pairs": [
+   {
+    "a": 0,
+    "b": 1,
+    "kp": {
+     "LL_orig": 181.93077358388715,
+     "RR_flip": 185.69915761104872,
+     "rel_diff": 0.020713285349847618
+    },
+    "centroid": {
+     "LL_orig": 174.26552764903747,
+     "RR_flip": 187.27584690840118,
+     "rel_diff": 0.07465802006215412
+    }
+   }
+  ]
+ }
+}
