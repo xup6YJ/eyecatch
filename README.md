@@ -179,7 +179,7 @@ python tools/run_folder.py samples/images outputs/demo
 - **API 文件（Swagger）** <http://localhost:8000/docs>：按 **Authorize** 以測試帳號（表 1）登入，可直接試用。
 
 ![EyeCatch 網頁介面](docs/figs/api_web_ui.png)
-*圖 2　網頁介面：登入後上傳照片，左側為標註圖（輪廓、眼睛 mask、雙眼距離與右眼距離），右側表格列出每隻貓的雙眼距離與兩兩右眼距離。*
+*圖 2　網頁介面：登入後上傳照片，左側為所上傳的圖片預測內容，右側表格列出每隻貓的雙眼距離與兩兩右眼距離。*
 
 **表 9**　API 端點。
 
