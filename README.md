@@ -677,7 +677,7 @@ KS = \exp\left(-\frac{d^2}{2 s^2 \kappa^2}\right),\qquad \kappa = 2\sigma,\quad 
 | 敏感度：排除凍結前看過的 3 張 | precision 84.6%、recall 64.7%；IOD MAPE kp 7.8% / 質心 7.0%；R–R 相同 |
 
 ![最終測試：人工 GT vs pipeline](docs/figs/final_test_gt_vs_pred.jpg)
-*左欄：使用者盲標的 GT；右欄：pipeline 的 **SAM 2 眼睛 mask 質心**（主要結果；keypoint 不畫）。兩欄畫法相同：黃 + = 右眼、洋紅 + = 左眼、黃線 = 兩兩右眼距離；同一隻貓在兩欄用同一個代號（A、B）。右欄另標每隻貓的輪廓與可信度（high / medium / not measurable，灰色 = 未通過閘門）。每列下方列出 GT 與預測的距離（px）。前 4 列 = 全部 4 對可報告 R–R 的圖；後 2 列 = 失敗案例。由 `tools/make_final_test_fig.py` 產生。*
+*左欄：使用者盲標的 GT；右欄：pipeline 的 **SAM 2 眼睛 mask 質心**（主要結果；keypoint 不畫）。兩欄畫法相同：黃 + = 右眼、洋紅 + = 左眼、黃線 = 兩兩右眼距離；同一隻貓在兩欄用同一個代號（A、B）。兩欄都畫每隻貓的輪廓（左 = COCO GT、右 = pipeline），同一隻貓同一個顏色；右欄另標可信度（high / medium / not measurable，灰色 = 未通過閘門）。每列下方列出 GT 與預測的距離（px）。前 4 列 = 全部 4 對可報告 R–R 的圖；後 2 列 = 失敗案例。由 `tools/make_final_test_fig.py` 產生。*
 
 **解讀與失敗分析**
 1. **定位：SAM 2 質心優於 keypoint**，與開發集（Animal-Pose）的結論一致。COCO 上中位 NME 0.054 vs 0.125；Animal-Pose 上 0.062 vs 0.097。因此主報告值用質心。

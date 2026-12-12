@@ -2,7 +2,7 @@
 
 左欄：使用者盲標的 GT；右欄：pipeline 的 SAM 2 眼睛 mask 質心（主要結果，不畫 keypoint）。
 兩欄畫法相同：黃 + = 右眼、洋紅 + = 左眼、黃線 = 兩兩右眼距離（R-R）；同一隻貓在兩欄用同一個代號（A、B…）。
-右欄另畫每隻貓的細輪廓與可信度（high / medium / not measurable）。
+兩欄都畫每隻貓的細輪廓（左 = COCO GT、右 = pipeline），同一隻貓同一個顏色；右欄另標可信度（high / medium / not measurable，灰色 = 未通過閘門）。
 每列下方的說明條列出 GT 與預測的距離（px），數字不疊在圖上。
 圖片：前 4 列 = 全部 4 對可報告 R-R 的圖；後 2 列 = 失敗案例（身分錯置 333772、閉眼 187236）。
 
@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 import pandas as pd
 from pycocotools import mask as mask_utils
+from pycocotools.coco import COCO
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 VER = os.environ.get("PIPELINE_VERSION", "v3.1")
@@ -35,6 +36,24 @@ BG = (30, 30, 30)
 gt = json.load(open(os.path.join(ROOT, "samples/gt/cat_val_eyes_gt.json")))["annotations"]
 ft = pd.read_csv(os.path.join(OUT, "final_test.csv"))
 fp = pd.read_csv(os.path.join(OUT, "final_test_pairs.csv"))
+coco = COCO(os.path.join(ROOT, "data/coco/annotations/instances_val2017.json"))
+
+
+def outline(im, m, col):
+    m = cv2.resize(m.astype(np.uint8), (im.shape[1], im.shape[0]), interpolation=cv2.INTER_NEAREST)
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cv2.drawContours(im, cs, -1, col, 2, cv2.LINE_AA)
+    ys, xs = np.nonzero(m)
+    return (xs.mean(), ys.mean()) if len(xs) else (0, 0)
+
+
+def head_xy(pts, fallback, iod):
+    """代號位置：兩眼中點往上 0.9 個雙眼距離；沒有眼睛時用輪廓中心。"""
+    pts = [p for p in pts if p is not None]
+    if not pts:
+        return fallback
+    x = np.mean([p[0] for p in pts]); y = min(p[1] for p in pts)
+    return (x, y - max(18, 0.9 * iod))
 
 
 def cross(im, p, col, s, t):
@@ -47,7 +66,8 @@ def cross(im, p, col, s, t):
 
 def tag(im, xy, text, col):
     (w, h), _ = cv2.getTextSize(text, FONT, 0.55, 1)
-    x, y = max(0, int(xy[0])), max(h + 6, int(xy[1]))
+    x = int(min(max(0, xy[0] - (w + 8) / 2), im.shape[1] - w - 8))
+    y = int(min(max(h + 6, xy[1]), im.shape[0] - 4))
     cv2.rectangle(im, (x, y - h - 6), (x + w + 8, y + 2), col, -1)
     cv2.putText(im, text, (x + 4, y - 3), FONT, 0.55, (0, 0, 0), 1, cv2.LINE_AA)
 
@@ -74,45 +94,47 @@ def panels(iid):
     for k in range(len(pred["animals"])):
         pred2letter.setdefault(k, next(extra))
 
-    # ---- left: GT
+    # ---- left: GT（COCO GT 輪廓 + 盲標眼睛）
+    col_of = {letter[a["ann_id"]]: CAT_COLS[i % len(CAT_COLS)] for i, a in enumerate(anns)}
     rights = [S(a["right"]) for a in anns if a.get("right")]
+    labels = []
+    for a in anns:
+        col = col_of[letter[a["ann_id"]]]
+        cen = outline(L, coco.annToMask(coco.anns[a["ann_id"]]), col)
+        eyes = [S(a[k]) for k in ("right", "left") if a.get(k)]
+        iod = np.hypot(*np.subtract(*eyes)) if len(eyes) == 2 else 20
+        lab = letter[a["ann_id"]] + ("" if eyes else (" no face" if not a.get("face_visible") else " eyes not visible"))
+        labels.append((head_xy(eyes, cen, iod), lab, col))
     for p, q in itertools.combinations(rights, 2):
         cv2.line(L, tuple(map(int, p)), tuple(map(int, q)), YELLOW, 2, cv2.LINE_AA)
     for a in anns:
-        x, y, w, h = [v * sc for v in a["bbox"]]
-        lab = letter[a["ann_id"]] + ("" if a.get("right") or a.get("left") else (" no face" if not a.get("face_visible") else " eyes not visible"))
-        tag(L, (x, y), lab, WHITE)
         if a.get("right"):
             cross(L, S(a["right"]), YELLOW, 8, 2)
         if a.get("left"):
             cross(L, S(a["left"]), MAGENTA, 8, 2)
+    for xy, lab, col in labels:
+        tag(L, xy, lab, col)
 
     # ---- right: pipeline, centroid only
     conf = {p["animal"]: (p["confidence"] if p["measurable"] else None) for p in pred["per_animal"]}
-    for k, (an, cr) in enumerate(zip(pred["animals"], pred["coco_results"])):
-        m = mask_utils.decode(cr["segmentation"]).astype(np.uint8)
-        m = cv2.resize(m, (R.shape[1], R.shape[0]), interpolation=cv2.INTER_NEAREST)
-        cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        col = CAT_COLS[k % len(CAT_COLS)] if conf.get(k) else GREY
-        cv2.drawContours(R, cs, -1, col, 2, cv2.LINE_AA)
-    meas_r = {}
-    for k, an in enumerate(pred["animals"]):
-        if not conf.get(k):
-            continue
-        e = an["eyes"]
-        if e["right"].get("centroid"):
-            meas_r[k] = S(e["right"]["centroid"])
+    pcol = {k: col_of.get(pred2letter[k], CAT_COLS[k % len(CAT_COLS)]) if conf.get(k) else GREY for k in range(len(pred["animals"]))}
+    cen = {k: outline(R, mask_utils.decode(cr["segmentation"]), pcol[k]) for k, cr in enumerate(pred["coco_results"])}
+    meas_r = {k: S(an["eyes"]["right"]["centroid"]) for k, an in enumerate(pred["animals"])
+              if conf.get(k) and an["eyes"]["right"].get("centroid")}
     for (a, b) in itertools.combinations(sorted(meas_r), 2):
         cv2.line(R, tuple(map(int, meas_r[a])), tuple(map(int, meas_r[b])), YELLOW, 2, cv2.LINE_AA)
+    labels = []
     for k, an in enumerate(pred["animals"]):
-        x0, y0 = an["box"][0] * sc, an["box"][1] * sc
         c = conf.get(k)
-        tag(R, (x0, y0), f"{pred2letter[k]} {c}" if c else f"{pred2letter[k]} not measurable",
-            CAT_COLS[k % len(CAT_COLS)] if c else GREY)
+        eyes = [S(an["eyes"][sd]["kp"]) for sd in ("right", "left")]  # 只用來放代號
+        iod = np.hypot(*np.subtract(*eyes))
+        labels.append((head_xy(eyes, cen[k], iod), f"{pred2letter[k]} {c}" if c else f"{pred2letter[k]} not measurable", pcol[k]))
         if c:
             for side, col in (("right", YELLOW), ("left", MAGENTA)):
                 if an["eyes"][side].get("centroid"):
                     cross(R, S(an["eyes"][side]["centroid"]), col, 8, 2)
+    for xy, lab, col in labels:
+        tag(R, xy, lab, col)
 
     # ---- numbers (centroid, px)
     nums = []
