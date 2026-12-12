@@ -24,7 +24,17 @@ from transformers import AutoImageProcessor, Mask2FormerForUniversalSegmentation
 from ultralytics import YOLO, SAM
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUT = os.path.join(ROOT, "outputs", "exp_a" + ("" if os.environ.get("SPECIES", "sheep") == "sheep" else "_" + os.environ["SPECIES"])); os.makedirs(OUT, exist_ok=True)
+# DATASET=oi_cat → 貓的外部開發集（Open Images V7，tools/build_openimages_cat.py）；預設為 COCO val
+DATASET = os.environ.get("DATASET", "coco")
+if DATASET == "oi_cat":
+    GT_JSON = os.path.join(ROOT, "data/openimages/cat_dev/annotations.json")
+    IDS_JSON = os.path.join(ROOT, "data/openimages/cat_dev/ids.json")
+    IMG_DIR = os.path.join(ROOT, "data/openimages/cat_dev/images")
+else:
+    GT_JSON = os.path.join(ROOT, "data/coco/annotations/instances_val2017.json")
+    IDS_JSON = os.path.join(ROOT, f"data/coco/{os.environ.get('SPECIES', 'sheep')}_val2017_ids.json")
+    IMG_DIR = os.path.join(ROOT, "data/coco/val_ge2")
+OUT = os.path.join(ROOT, "outputs", "exp_a" + ("" if os.environ.get("SPECIES", "sheep") == "sheep" else "_" + os.environ["SPECIES"]) + ("_oi" if DATASET == "oi_cat" else "")); os.makedirs(OUT, exist_ok=True)
 MODELS = os.path.join(ROOT, "models"); os.makedirs(MODELS, exist_ok=True)
 SPECIES = os.environ.get("SPECIES", "sheep")
 SHEEP = {"cat": 17, "dog": 18, "horse": 19, "sheep": 20, "cow": 21, "bear": 23}[SPECIES]   # 目標類別 id (變數名沿用)
@@ -32,8 +42,8 @@ LOW, OP = 0.05, 0.5
 DEV = "cuda"
 
 with contextlib.redirect_stdout(io.StringIO()):
-    coco = COCO(os.path.join(ROOT, "data/coco/annotations/instances_val2017.json"))
-ids = json.load(open(os.path.join(ROOT, f"data/coco/{SPECIES}_val2017_ids.json")))
+    coco = COCO(GT_JSON)
+ids = json.load(open(IDS_JSON))
 
 m2f_proc = AutoImageProcessor.from_pretrained("facebook/mask2former-swin-large-coco-instance")
 m2f = Mask2FormerForUniversalSegmentation.from_pretrained("facebook/mask2former-swin-large-coco-instance").to(DEV).eval()
@@ -100,7 +110,7 @@ op_rows, times = [], {c: [] for c in CONFIGS}
 vis_ids = ids[:6]
 for n, iid in enumerate(tqdm(ids, desc="exp A", unit="img", dynamic_ncols=True)):
     info = coco.imgs[iid]
-    path = os.path.join(ROOT, "data/coco/val_ge2", info["file_name"])
+    path = os.path.join(IMG_DIR, info["file_name"])
     img = Image.open(path).convert("RGB"); W, H = img.size
     sync(); t = time.perf_counter(); d_m2f = run_m2f(img); sync(); t_m2f = time.perf_counter() - t
     sync(); t = time.perf_counter(); d_yolo = run_yolo(path, W, H); sync(); t_yolo = time.perf_counter() - t

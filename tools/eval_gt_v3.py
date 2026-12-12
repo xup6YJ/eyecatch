@@ -19,7 +19,7 @@ from scipy.optimize import linear_sum_assignment
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SPECIES = os.environ.get("SPECIES", "cat")
-OUT = os.path.join(ROOT, "outputs", f"v3_{SPECIES}")
+OUT = os.path.join(ROOT, "outputs", f"{os.environ.get('PIPELINE_VERSION', 'v3.1')}_{SPECIES}")
 GT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, f"data/gt/{SPECIES}_val_eyes_gt.json")
 SMOKE = {39769, 49810, 63552}                    # 凍結前曾目視的 val 圖 (§9.4)
 DEFS = ("kp", "centroid")

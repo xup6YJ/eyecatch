@@ -35,7 +35,7 @@
 
 | 元件 | 採用 | 比較對象 | 依據 |
 |---|---|---|---|
-| 實例偵測 / 分割 | **YOLO11x-seg**（conf 0.25） | Mask2Former Swin-L | 羊 AP +0.090（95% CI [+0.049, +0.124]），快 3.4×，黏連率 9.8% → 4.4%；貓同方向（+0.045，n 小不顯著） |
+| 實例偵測 / 分割 | **YOLO11x-seg + SAM 2.1**（conf 0.25） | Mask2Former Swin-L（+ SAM 2.1） | **依貓大小分組（Open Images 500 張）**：COCO 大小範圍（佔畫面 < 15%）的貓上與 M2F+SAM2 打平（ΔAP +0.014，CI [−0.060, +0.068]）；特寫大貓時 M2F 較好。在打平前提下黏連率最低（1.5%）、快約 30%；COCO 羊上顯著較好（+0.090） |
 | 輪廓精修 | **SAM 2.1-L**（bbox prompt，可關閉） | 不精修 | 羊 AP +0.016 [+0.000, +0.030]、Boundary IoU +0.011、AP_S +0.034；貓黏連率 6.7% → 3.3% |
 | 眼鼻定位 | **ViTPose++-H AP-10K 動物 head** | ViTPose++ COCO 人體 head | HF 版 ViTPose++ 只有人體 head；人體 head 在羊上 IOD bias **−19.5%**（AP-10K +1.6%） |
 | 眼睛分割 | **SAM 2.1-L multimask，方框半邊長 0.20·IOD（貓）** | SAM ViT-H、single mask、方框 0.10–0.30 | 貓 CV held-out NME 0.062 vs keypoint 0.097（−37%）；SAM 2.1 比 SAM-H 快 2.9× |
@@ -90,7 +90,7 @@
 |---|---|---|
 | 雙眼 kp score | ≥ 0.5 | 基本信心 |
 | 鼻 kp score | ≥ 0.5 | 臉部可見 |
-| IOD | ≥ 15 px | 解析度；太小時 1 px 誤差即 >7% |
+| IOD | ≥ 20 px（v3.1；v3 為 15 px） | 量測下限：COCO train 翻轉一致性顯示 < 20 px 左右錯置 9–15%、≥ 20 px 約 2%（README §7.10.1）；20–30 px 標為「中」可信度 |
 | 正面度 = IOD / mean(‖L−N‖, ‖R−N‖) | ≥ 0.9 | 側臉時另一眼被遮、IOD 縮短；門檻以 2-fold CV ×20 選（recall ≥95% 下最大化 precision）：各折選 0.85 或 0.95，取中位數 0.90；K=4/5/10/LOO 結果相同（README §7.8） |
 | 雙眼落在自身輪廓內（容許 0.15·IOD） | 是 | 防止重疊時眼點落到另一隻臉上（v3 冒煙測試發現的失敗） |
 

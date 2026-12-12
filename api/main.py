@@ -49,6 +49,7 @@ DESCRIPTION = f"""
 - 左右 = **{ZH}自己的**左右（正面朝鏡頭時，牠的右眼在畫面左邊）
 - 每個距離給兩種眼睛中心：`centroid`（眼睛 mask 質心，**建議採用**）與 `kp`（keypoint）
 - `可量測 = false` 的{ZH}（側臉、太小、看不到眼睛…）**數值僅供參考**
+- `可信度`：雙眼距離 ≥ 30 px 為「高」、20–30 px 為「中」（臉越小，左右眼越容易弄反；見 README §7.10）
 """
 
 app = FastAPI(
@@ -127,7 +128,7 @@ def animal_json(i, a, per):
                        mask_score=e.get("mask_score"), outline=polygon(e["mask"]) if "mask" in e else None)
     return dict(id=i, species=P.SPECIES, det_score=a["det_score"], box_xyxy=a["box"],
                 mask_source=a.get("mask_src", "yolo"), outline=polygon(a["mask"]),
-                measurable=a["measurable"], gate_checks=a["gate_checks"], frontal_ratio=a["frontal_ratio"],
+                measurable=a["measurable"], confidence=per.get("confidence"), gate_checks=a["gate_checks"], frontal_ratio=a["frontal_ratio"],
                 nose=a["nose"], eyes=eyes,
                 IOD_px=dict(kp=per["IOD_kp_px"], centroid=per["IOD_centroid_px"]))
 
@@ -142,6 +143,7 @@ async def _read(image: UploadFile):
 
 
 IMG = File(..., description="照片（JPEG / PNG）")
+CONF_ZH = {"high": "高", "medium": "中"}       # 可信度：依雙眼距離分級（README §7.10）
 
 
 class Login(BaseModel):
@@ -188,9 +190,9 @@ async def measure(image: UploadFile = IMG,
         fc = P.flip_check(animals, P.process(np.ascontiguousarray(bgr[:, ::-1])), W) if flip_check else None
     summary = {
         f"{ZH}的數量": len(animals),
-        "每隻雙眼距離_px": [{"編號": i, "可量測": a["measurable"], "質心": r1(per[i]["IOD_centroid_px"]),
+        "每隻雙眼距離_px": [{"編號": i, "可量測": a["measurable"], "可信度": CONF_ZH.get(per[i].get("confidence")), "質心": r1(per[i]["IOD_centroid_px"]),
                           "keypoint": r1(per[i]["IOD_kp_px"])} for i, a in enumerate(animals)],
-        "兩兩右眼距離_px": [{"配對": f"#{p['a']} – #{p['b']}", "兩隻皆可量測": p["both_measurable"],
+        "兩兩右眼距離_px": [{"配對": f"#{p['a']} – #{p['b']}", "兩隻皆可量測": p["both_measurable"], "可信度": CONF_ZH.get(p.get("confidence")),
                           "質心": r1(p["RR_centroid_px"]), "keypoint": r1(p["RR_kp_px"])} for p in pairs],
     }
     res = dict(摘要=summary,
@@ -199,7 +201,7 @@ async def measure(image: UploadFile = IMG,
                                 eye_center_definitions=["centroid (recommended)", "kp"]),
                n_animals=len(animals),
                animals=[animal_json(i, a, per[i]) for i, a in enumerate(animals)],
-               right_eye_pairs=[dict(a=p["a"], b=p["b"], both_measurable=p["both_measurable"],
+               right_eye_pairs=[dict(a=p["a"], b=p["b"], both_measurable=p["both_measurable"], confidence=p.get("confidence"),
                                      RR_px=dict(kp=p["RR_kp_px"], centroid=p["RR_centroid_px"])) for p in pairs],
                time_ms=round(1000 * (time.perf_counter() - t0), 1))
     if fc is not None:

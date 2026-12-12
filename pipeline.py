@@ -44,10 +44,25 @@ EYE_HALF = EYE_BOX_PRIOR.get(SPECIES, 0.15)
 DET_CONF = 0.25                                         # §8.1b
 REFINE_MIN_IOU = 0.5                                    # SAM2 輪廓須與 YOLO mask 一致, 否則退回 YOLO mask
 G_SCORE, G_NOSE, G_RES, G_FRONTAL = 0.5, 0.5, 15.0, 0.9  # §3b, §7.4
+IN_MASK_R, EYE_AREA_CAP = 0.15, 1.2                     # 眼在自身輪廓內的容許半徑 (×IOD)、眼睛 mask 面積上限 (×提示框)
+# 版本（README §7.10 / ablation log §10）：
+#   v3   = 最終測試前凍結的版本（最小 IOD 15 px）
+#   v4   = 實驗：3 個參數改成開發資料最佳值 → 新增的小臉精密度差，未採用
+#   v3.1 = 預設：v3 + 最小 IOD 20 px（COCO train 翻轉一致性分組分析）+ 依 IOD 的可信度標記
+VERSION = os.environ.get("PIPELINE_VERSION", "v3.1")
+CONF_TIERS = None
+if VERSION == "v3.1":
+    G_RES = 20.0
+    # (IOD 下限 px, 標籤, COCO train 上的左右錯置率, 翻轉 IOD 差中位) —— ablation log §10.5
+    CONF_TIERS = [(30.0, "high", 0.005, 0.021), (20.0, "medium", 0.022, 0.032)]
+elif VERSION == "v4":
+    G_RES = 10.0          # 最小 IOD：Animal-Pose 貓縮小影像的配對比較，質心誤差 ≤ 原解析度 ×1.5 的最小值
+    IN_MASK_R = 0.32      # 正確 keypoint 誤差 / IOD 的第 99 百分位（Animal-Pose 貓）
+    EYE_AREA_CAP = 2.0    # Animal-Pose 貓上 NME 最低，CV 最常選中
 AP10K_L, AP10K_R, AP10K_NOSE = 0, 1, 2
 DEFS = ("kp", "centroid")
 
-OUT = os.path.join(ROOT, "outputs", f"v3_{SPECIES}")
+OUT = os.path.join(ROOT, "outputs", f"{VERSION}_{SPECIES}")
 OUT_JSON, OUT_VIS = os.path.join(OUT, "json"), os.path.join(OUT, "vis")
 for d in (OUT_JSON, OUT_VIS):
     os.makedirs(d, exist_ok=True)
@@ -139,7 +154,7 @@ def gate(a):
     """可量測性閘門 (只用單次推論資訊)"""
     L, R, N = a["eyes"]["left"], a["eyes"]["right"], a["nose"]
     iod = dist(L["kp"], R["kp"])
-    r = max(3, int(0.15 * iod))
+    r = max(3, int(IN_MASK_R * iod))
     fr = iod / max(1e-6, np.mean([dist(L["kp"], N["kp"]), dist(R["kp"], N["kp"])]))
     checks = dict(eye_score=bool(min(L["kp_score"], R["kp_score"]) >= G_SCORE), nose_score=bool(N["kp_score"] >= G_NOSE),
                   resolution=bool(iod >= G_RES), frontal=bool(fr >= G_FRONTAL),
@@ -174,7 +189,7 @@ def eye_masks(animals, H, W):
         for k in range(3):
             mk = ms[n, k]
             ar = mk.sum()
-            if ar == 0 or ar > 1.2 * area_box or not mk[yi, xi]:
+            if ar == 0 or ar > EYE_AREA_CAP * area_box or not mk[yi, xi]:
                 continue
             if sc[n, k] > bs:
                 best, bs = mk, float(sc[n, k])
@@ -205,12 +220,30 @@ def eye_pt(a, side, how):
     return a["eyes"][side].get(how)
 
 
+def confidence(a):
+    """可信度標記（僅 v3.1）：依 keypoint 雙眼距離分級；未通過閘門者為 None"""
+    if not CONF_TIERS or not a["measurable"]:
+        return None
+    iod = dist(a["eyes"]["left"]["kp"], a["eyes"]["right"]["kp"])
+    for lo, tag, *_ in CONF_TIERS:
+        if iod >= lo:
+            return tag
+    return None
+
+
+def min_conf(c1, c2):
+    order = [t[1] for t in CONF_TIERS] if CONF_TIERS else []
+    if c1 is None or c2 is None:
+        return None
+    return order[max(order.index(c1), order.index(c2))]
+
+
 def measure(animals):
     """每個量以兩種眼睛中心各算一次; 缺任一點即為 None。measurable = 通過閘門。"""
     per = []
     for i, a in enumerate(animals):
         x0, y0, x1, y1 = a["box"]
-        rec = dict(animal=i, measurable=a["measurable"])
+        rec = dict(animal=i, measurable=a["measurable"], confidence=confidence(a))
         for how in DEFS:
             L, R = eye_pt(a, "left", how), eye_pt(a, "right", how)
             d = dist(L, R) if L and R else None
@@ -220,7 +253,8 @@ def measure(animals):
     pairs = []
     for i in range(len(animals)):
         for j in range(i + 1, len(animals)):
-            pr = dict(a=i, b=j, both_measurable=animals[i]["measurable"] and animals[j]["measurable"])
+            pr = dict(a=i, b=j, both_measurable=animals[i]["measurable"] and animals[j]["measurable"],
+                      confidence=min_conf(per[i]["confidence"], per[j]["confidence"]))
             for how in DEFS:
                 p, q = eye_pt(animals[i], "right", how), eye_pt(animals[j], "right", how)
                 pr[f"RR_{how}_px"] = dist(p, q) if p and q else None
@@ -289,7 +323,7 @@ def draw(bgr, animals, per, pairs, path):
         cv2.drawContours(im, cs, -1, c, 2)
         x0, y0, x1, y1 = map(int, a["box"])
         cv2.rectangle(im, (x0, y0), (x1, y1), c, 1)
-        tag = "OK" if a["measurable"] else "not measurable"
+        tag = ("OK" + (f" {per[i]['confidence']}" if per[i].get("confidence") else "")) if a["measurable"] else "not measurable"
         cv2.putText(im, f"#{i} {SPECIES} {a['det_score']:.2f} [{tag}]", (x0 + 3, y0 + 16), 0, 0.5, c, 2)
         for s, e in a["eyes"].items():
             ec = (0, 255, 255) if s == "right" else (255, 0, 255)
@@ -353,7 +387,8 @@ def run(split, img_id, save_vis=True):
     per, pairs = measure(an0)
     rep = dict(image_id=img_id, split=split, file=info["file_name"], size=[W, H], species=SPECIES,
                config=dict(det_conf=DET_CONF, refine=REFINE, eye_half=EYE_HALF,
-                           refine_min_iou=REFINE_MIN_IOU,
+                           refine_min_iou=REFINE_MIN_IOU, version=VERSION, in_mask_r=IN_MASK_R, eye_area_cap=EYE_AREA_CAP,
+                           confidence_tiers=CONF_TIERS,
                            gate=dict(eye_score=G_SCORE, nose_score=G_NOSE, min_iod_px=G_RES, frontal=G_FRONTAL,
                                      eyes_in_own_mask=True)),
                n_gt=len(c.getAnnIds(imgIds=img_id, catIds=[COCO_CAT_ID[SPECIES]], iscrowd=False)),
@@ -382,7 +417,7 @@ if __name__ == "__main__":
         val = set(json.load(open(os.path.join(ROOT, f"data/coco/{SPECIES}_val2017_ids.json"))))
         jobs = [("val2017" if int(x) in val else "train2017", int(x)) for x in args]
     print(f"species={SPECIES} refine={REFINE} flip={FLIP} eye_half={EYE_HALF} jobs={len(jobs)} -> {OUT}")
-    bar = tqdm(jobs, desc=f"pipeline v3 [{SPECIES}]", unit="img", dynamic_ncols=True)
+    bar = tqdm(jobs, desc=f"pipeline {VERSION} [{SPECIES}]", unit="img", dynamic_ncols=True)
     n_fail = n_meas = 0
     for split, iid in bar:
         try:

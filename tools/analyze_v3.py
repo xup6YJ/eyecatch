@@ -9,7 +9,7 @@ from pycocotools.cocoeval import COCOeval
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SPECIES = os.environ.get("SPECIES", "cat")
 CID = {"cat": 17, "sheep": 20, "dog": 18, "cow": 21, "horse": 19, "bear": 23}[SPECIES]
-OUT = os.path.join(ROOT, "outputs", f"v3_{SPECIES}")
+OUT = os.path.join(ROOT, "outputs", f"{os.environ.get('PIPELINE_VERSION', 'v3.1')}_{SPECIES}")
 reps = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(OUT, "json", "*.json")))]
 lines = []
 
@@ -57,7 +57,7 @@ for r in reps:
     for i, (a, m) in enumerate(zip(r["animals"], r["per_animal"])):
         e = a["eyes"]; f = fc.get(i, {})
         row = dict(split=r["split"], image_id=r["image_id"], animal=i, det_score=a["det_score"], mask_src=a["mask_src"],
-                   measurable=a["measurable"], frontal_ratio=a["frontal_ratio"], nose_score=a["nose"]["kp_score"],
+                   measurable=a["measurable"], confidence=m.get("confidence"), frontal_ratio=a["frontal_ratio"], nose_score=a["nose"]["kp_score"],
                    **{f"fail_{k}": not v for k, v in a["gate_checks"].items()},
                    **{f"{s}_{k}": e[s].get(k) for s in ("left", "right") for k in ("kp_score", "eye_box_src", "centroid_kp_offset_px", "mask_area")},
                    **{f"{s}_kp_x": e[s]["kp"][0] for s in ("left", "right")}, **{f"{s}_kp_y": e[s]["kp"][1] for s in ("left", "right")},
@@ -84,7 +84,7 @@ for r in reps:
     fp = {(x["a"], x["b"]): x for x in r.get("flip_check", {}).get("pairs", [])}
     for p in r["right_eye_pairs"]:
         x = fp.get((p["a"], p["b"]), {})
-        P.append(dict(split=r["split"], image_id=r["image_id"], **p,
+        P.append(dict(split=r["split"], image_id=r["image_id"], **{k: v for k, v in p.items()},
                       flip_rel_kp=(x.get("kp") or {}).get("rel_diff"), flip_rel_centroid=(x.get("centroid") or {}).get("rel_diff")))
 P = pd.DataFrame(P)
 P["excluded"] = [(s, i) in EX_PAIR for s, i in zip(P.split, P.image_id)]

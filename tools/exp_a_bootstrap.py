@@ -7,13 +7,23 @@ from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUT = os.path.join(ROOT, "outputs", "exp_a" + ("" if os.environ.get("SPECIES", "sheep") == "sheep" else "_" + os.environ["SPECIES"]))
+# DATASET=oi_cat → 貓的外部開發集（Open Images V7，tools/build_openimages_cat.py）；預設為 COCO val
+DATASET = os.environ.get("DATASET", "coco")
+if DATASET == "oi_cat":
+    GT_JSON = os.path.join(ROOT, "data/openimages/cat_dev/annotations.json")
+    IDS_JSON = os.path.join(ROOT, "data/openimages/cat_dev/ids.json")
+    IMG_DIR = os.path.join(ROOT, "data/openimages/cat_dev/images")
+else:
+    GT_JSON = os.path.join(ROOT, "data/coco/annotations/instances_val2017.json")
+    IDS_JSON = os.path.join(ROOT, f"data/coco/{os.environ.get('SPECIES', 'sheep')}_val2017_ids.json")
+    IMG_DIR = os.path.join(ROOT, "data/coco/val_ge2")
+OUT = os.path.join(ROOT, "outputs", "exp_a" + ("" if os.environ.get("SPECIES", "sheep") == "sheep" else "_" + os.environ["SPECIES"]) + ("_oi" if DATASET == "oi_cat" else ""))
 B, SEED = 2000, 0
 SPECIES = os.environ.get("SPECIES", "sheep")
 SHEEP = {"cat": 17, "dog": 18, "horse": 19, "sheep": 20, "cow": 21, "bear": 23}[SPECIES]
 with contextlib.redirect_stdout(io.StringIO()):
-    coco = COCO(os.path.join(ROOT, "data/coco/annotations/instances_val2017.json"))
-ids = json.load(open(os.path.join(ROOT, f"data/coco/{SPECIES}_val2017_ids.json")))
+    coco = COCO(GT_JSON)
+ids = json.load(open(IDS_JSON))
 CONF = ["m2f", "yolo", "yolo_sam2", "m2f_sam2"]
 EV = {}
 for c in CONF:

@@ -18,7 +18,7 @@ flowchart LR
     CHK -- 是 --> OUTL["動物輪廓 mask<br/>[題 2]"]
     CHK -- 否, 退回 YOLO mask --> OUTL
     YOLO -- bbox --> POSE["ViTPose++-H<br/>AP-10K 動物 head<br/>L/R 眼、鼻 kp + score"]
-    POSE --> GATE{"可量測性閘門<br/>雙眼 score≥0.5 · 鼻 score≥0.5<br/>IOD≥15px · 正面度≥0.9<br/>雙眼在自身輪廓內"}
+    POSE --> GATE{"可量測性閘門<br/>雙眼 score≥0.5 · 鼻 score≥0.5<br/>IOD≥20px · 正面度≥0.9<br/>雙眼在自身輪廓內"}
     OUTL -.-> GATE
     GATE -- measurable 旗標 --> SAME["SAM 2.1-L 眼睛<br/>kp 正點 + 方框 (半邊長 0.20·IOD)<br/>multimask"]
     SAME --> CEN["眼睛中心 (並報、不混用)<br/>kp / mask 質心<br/>眼睛框 [題 2]"]

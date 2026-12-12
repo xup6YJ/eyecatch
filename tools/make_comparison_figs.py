@@ -10,16 +10,23 @@ from pycocotools import mask as mu
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SPECIES = os.environ.get("SPECIES", "cat")
 CID = {"cat": 17, "sheep": 20}[SPECIES]
-EXP = os.path.join(ROOT, "outputs", "exp_a" + ("" if SPECIES == "sheep" else f"_{SPECIES}"))
+DATASET = os.environ.get("DATASET", "coco")            # oi_cat = 貓的外部開發集（Open Images）
+EXP = os.path.join(ROOT, "outputs", "exp_a" + ("" if SPECIES == "sheep" else f"_{SPECIES}") + ("_oi" if DATASET == "oi_cat" else ""))
+if DATASET == "oi_cat":
+    GT_JSON, IDS_JSON, IMG_DIR, GT_NAME, TAG = ("data/openimages/cat_dev/annotations.json", "data/openimages/cat_dev/ids.json",
+                                               "data/openimages/cat_dev/images", "Ground Truth (Open Images)", "cat_oi")
+else:
+    GT_JSON, IDS_JSON, IMG_DIR, GT_NAME, TAG = ("data/coco/annotations/instances_val2017.json", f"data/coco/{SPECIES}_val2017_ids.json",
+                                               "data/coco/val_ge2", "Ground Truth (COCO)", SPECIES)
 FIG = os.path.join(ROOT, "docs", "figs"); os.makedirs(FIG, exist_ok=True)
 COLS = [(255, 80, 80), (80, 160, 255), (80, 220, 120), (255, 200, 0), (200, 120, 255), (0, 220, 220), (255, 120, 200)]
-CFG = [("gt", "Ground Truth (COCO)"), ("m2f", "Mask2Former Swin-L"), ("yolo", "YOLO11x-seg"), ("yolo_sam2", "YOLO11x -> SAM 2.1")]
+CFG = [("gt", GT_NAME), ("m2f", "Mask2Former Swin-L"), ("yolo", "YOLO11x-seg"), ("yolo_sam2", "YOLO11x -> SAM 2.1")]
 TH = 0.25                                   # 與 v3 一致的信心門檻
 W_TILE = 420
 
 with contextlib.redirect_stdout(io.StringIO()):
-    c = COCO(os.path.join(ROOT, "data/coco/annotations/instances_val2017.json"))
-ids = json.load(open(os.path.join(ROOT, f"data/coco/{SPECIES}_val2017_ids.json")))
+    c = COCO(os.path.join(ROOT, GT_JSON))
+ids = json.load(open(os.path.join(ROOT, IDS_JSON)))
 R = {k: json.load(open(os.path.join(EXP, f"results_{k}.json"))) for k, _ in CFG[1:]}
 
 
@@ -48,7 +55,7 @@ pick = sorted(ids, key=lambda i: -score[i])[:6]
 rows = []
 for iid in pick:
     info = c.imgs[iid]
-    im = cv2.imread(os.path.join(ROOT, "data/coco/val_ge2", info["file_name"]))
+    im = cv2.imread(os.path.join(ROOT, IMG_DIR, info["file_name"]))
     tiles = [paint(im, [c.annToMask(a).astype(bool) for a in c.loadAnns(c.getAnnIds(imgIds=iid, catIds=[CID], iscrowd=False))], CFG[0][1])]
     for k, name in CFG[1:]:
         ms = [mu.decode(r["segmentation"]).astype(bool) for r in sorted(R[k], key=lambda r: -r["score"]) if r["image_id"] == iid and r["score"] >= TH]
@@ -56,6 +63,6 @@ for iid in pick:
     rows.append(np.hstack([cv2.copyMakeBorder(t, 0, 0, 0, 4, cv2.BORDER_CONSTANT) for t in tiles]))
     print(iid, {k: round(miou(iid, k), 3) for k in R})
 Wm = max(r.shape[1] for r in rows)
-out = os.path.join(FIG, f"exp_a_compare_{SPECIES}.jpg")
+out = os.path.join(FIG, f"exp_a_compare_{TAG}.jpg")
 cv2.imwrite(out, np.vstack([cv2.copyMakeBorder(r, 0, 6, 0, Wm - r.shape[1], cv2.BORDER_CONSTANT) for r in rows]), [cv2.IMWRITE_JPEG_QUALITY, 85])
 print("->", out, "(括號內 = 每隻 GT 的最佳匹配 IoU 平均)")
