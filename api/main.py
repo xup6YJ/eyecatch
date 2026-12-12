@@ -35,7 +35,7 @@ ZH = {"cat": "貓", "sheep": "羊", "dog": "狗"}.get(P.SPECIES, P.SPECIES)
 
 DESCRIPTION = f"""
 上傳一張有多隻**{ZH}**的照片 → 回傳每隻的**輪廓、眼睛**、**雙眼距離**，以及任兩隻之間的**右眼距離**。
-單位以**像素**為主；另附 **mm 估計值**（Depth Pro 單目深度估計，雙眼距離約 ±13%，見 README §7.9 與 §9 限制）。
+單位以**像素**為主；另附 **mm 估計值**（Depth Pro 單目深度估計，雙眼距離約 ±13%，見 README §7.3 與 §9 限制）。
 
 ---
 
@@ -53,7 +53,7 @@ DESCRIPTION = f"""
 - 左右 = **{ZH}自己的**左右（正面朝鏡頭時，牠的右眼在畫面左邊）
 - 每個距離給兩種眼睛中心：`centroid`（眼睛 mask 質心，**建議採用**）與 `kp`（keypoint）
 - `可量測 = false` 的{ZH}（側臉、太小、看不到眼睛…）**數值僅供參考**
-- `可信度`：雙眼距離 ≥ 30 px 為「高」、20–30 px 為「中」（臉越小，左右眼越容易弄反；見 README §7.10）
+- `可信度`：雙眼距離 ≥ 30 px 為「高」、20–30 px 為「中」（臉越小，左右眼越容易弄反；見 README §7.2.7）
 - mm 是**估計值**：由單張照片估深度與焦距換算，沒有相機參數；請搭配不確定度解讀
 """
 
@@ -150,7 +150,7 @@ async def _read(image: UploadFile):
 
 
 IMG = File(..., description="照片（JPEG / PNG）")
-CONF_ZH = {"high": "高", "medium": "中"}       # 可信度：依雙眼距離分級（README §7.10）
+CONF_ZH = {"high": "高", "medium": "中"}       # 可信度：依雙眼距離分級（README §7.2.7）
 
 
 class Login(BaseModel):
