@@ -719,14 +719,16 @@ KS = \exp\left(-\frac{d^2}{2 s^2 \kappa^2}\right),\qquad \kappa = 2\sigma,\quad 
 **輸出範例與速度**：
 
 - 速度：一張圖約 135 ms（RTX 4090，不含翻轉驗證）。
-- 測試資料 CSV 範例在 `samples/csv/`（pipeline 的輸出格式示範，不是評估結果）：
+- 測試資料 CSV 範例在 [`samples/csv/`](samples/csv/)（pipeline 的輸出格式示範，不是評估結果）：
 
 | 檔案 | 內容 |
 |---|---|
-| `v3.1_cat_per_animal_sample.csv` | 每隻：val 全部 + train 50 筆，含 `confidence`（可信度）欄位 |
-| `v3.1_cat_pairs_sample.csv` | 每對，含 `confidence` |
-| `exp_a_*_summary.csv` | 實驗 A |
-| `exp_b_prompt_sweep_*.csv` | 實驗 B 方框掃描 |
+| [`v3.1_cat_per_animal_sample.csv`](samples/csv/v3.1_cat_per_animal_sample.csv) | 每隻：val 全部 + train 50 筆，含 `confidence`（可信度）欄位 |
+| [`v3.1_cat_pairs_sample.csv`](samples/csv/v3.1_cat_pairs_sample.csv) | 每對，含 `confidence` |
+| [`exp_a_cat_summary.csv`](samples/csv/exp_a_cat_summary.csv) | 實驗 A 彙整（貓） |
+| [`exp_a_sheep_summary.csv`](samples/csv/exp_a_sheep_summary.csv) | 實驗 A 彙整（羊，參考） |
+| [`exp_b_prompt_sweep_cat.csv`](samples/csv/exp_b_prompt_sweep_cat.csv) | 實驗 B 方框 h 掃描（貓） |
+| [`exp_b_prompt_sweep_sheep.csv`](samples/csv/exp_b_prompt_sweep_sheep.csv) | 實驗 B 方框 h 掃描（羊，參考） |
 
 ### 7.3 實驗 C：公制距離（深度估計）
 
