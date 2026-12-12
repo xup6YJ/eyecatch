@@ -22,11 +22,12 @@ PY
 need=0
 for f in models/yolo11x-seg.pt models/sam2.1_l.pt \
          models/vitpose-h-ap10k-hf/config.json models/vitpose-h-ap10k-hf/model.safetensors \
-         models/vitpose-h-ap10k-hf/preprocessor_config.json; do
+         models/vitpose-h-ap10k-hf/preprocessor_config.json \
+         $( [ "${METRIC:-1}" = 1 ] && echo models/depth_pro.pt ); do
   [ -f "$f" ] || { need=1; echo "[eyecatch] 缺少 $f"; }
 done
 if [ "$need" = 1 ]; then
-  echo "[eyecatch] 第一次啟動：自動下載模型到 ./models（約 3 GB，視網速需數分鐘，之後啟動不會再下載）"
+  echo "[eyecatch] 第一次啟動：自動下載模型到 ./models（約 5 GB，視網速需數分鐘，之後啟動不會再下載）"
   bash scripts/download_models.sh
 fi
 

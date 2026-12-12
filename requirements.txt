@@ -16,3 +16,8 @@ tqdm==4.70.1
 fastapi==0.168.0
 uvicorn==0.56.0
 python-multipart==0.0.34
+# 公制估計 (metric.py, Depth Pro)。depth_pro 本身宣告 numpy<2，但實測在 numpy 2.4.6 下輸出逐位相同，
+# 因此 depth_pro 需另外以 --no-deps 安裝（Dockerfile 已處理）：
+#   pip install --no-deps "depth_pro @ https://github.com/apple/ml-depth-pro/archive/9e65e4dbe9568d23c546fcec53302b10445e109e.zip"
+timm==1.0.32
+pillow_heif==1.9.0
