@@ -42,7 +42,8 @@ docker compose up --build
 - 眼睛中心報告兩種定義：SAM 眼睛 mask 的質心（主要結果）與姿態模型的 keypoint（並列參考），兩者不混用。
 - 不能可靠量測的貓（側臉、臉太小、看不到眼睛）標為「不可量測」，不報數字。
 
-<p align="center"><img src="samples/vis/val2017_39769.jpg" width="48%"> <img src="samples/vis/val2017_413395.jpg" width="48%"></p>
+![summary example](docs/figs/summary_example.jpg)
+*圖 1　量測結果範例（COCO val 402473、413395）。每隻貓的彩色輪廓為分割結果；黃色 + 為右眼、洋紅 + 為左眼（SAM 眼睛 mask 的中心）；IOD 為雙眼距離、黃線 R-R 為兩隻的右眼距離，單位為像素；標籤為可信度（雙眼距離 ≥ 30 px 為高、20–30 px 為中）。*
 
 ## 2. 技術棧
 
@@ -273,10 +274,10 @@ curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://loca
 | Open Images 貓 | .96 / .95 | **.98 / .94** | .99 / .93 | .99 / .91 |
 
 ![exp A cat Open Images](docs/figs/exp_a_compare_cat_oi.jpg)
-*圖 1　Open Images 上模型差異最大的 6 張（第一欄為人工輪廓）：全是 YOLO 漏掉的非典型貓（無毛、極近特寫、長毛、仰躺），YOLO 把牠們判成狗或熊。*
+*圖 2　Open Images 上模型差異最大的 6 張（第一欄為人工輪廓）：全是 YOLO 漏掉的非典型貓（無毛、極近特寫、長毛、仰躺），YOLO 把牠們判成狗或熊。*
 
 ![exp A cat](docs/figs/exp_a_compare_cat.jpg)
-*圖 2　COCO val 的貓（第一欄為人工輪廓）：挑模型差異最大的圖，所以也包含 Mask2Former 較好的例子。*
+*圖 3　COCO val 的貓（第一欄為人工輪廓）：挑模型差異最大的圖，所以也包含 Mask2Former 較好的例子。*
 
 **結論**：
 - 採用 **YOLO11x-seg + SAM 2.1**。在 COCO 大小的貓上與 Mask2Former + SAM 2.1 打平（表 13、14），黏連最少、速度快約 30%，在 COCO 羊上顯著較好。
@@ -342,7 +343,7 @@ c = \frac{1}{|M|} \sum_{(x,\,y) \in M} (x,\, y)
 | 0.30 | SAM 2.1 | 100% | 0.066 | 84.4% | 4.9% |
 
 ![exp B cat](docs/figs/exp_b_eye_compare_cat.jpg)
-*圖 3　Animal-Pose 貓的眼睛定位（第一欄為人工標註；固定亂數種子抽 8 隻）：SAM 質心比 keypoint 更接近人工標註的位置。*
+*圖 4　Animal-Pose 貓的眼睛定位（第一欄為人工標註；固定亂數種子抽 8 隻）：SAM 質心比 keypoint 更接近人工標註的位置。*
 
 **結論**：
 - 採用 **SAM 2.1、$`h`$ = 0.20**。以交叉驗證（2-fold，重複 50 次）在未參與選擇的一半資料上，**眼睛位置誤差比 keypoint 低 37%**（NME 0.062 vs 0.097），配對差 −0.037 [−0.042, −0.032]。
@@ -424,12 +425,12 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 
 取 $`KS = 0.5`$（COCO 評估的常用門檻）得 $`d = \kappa\, s \sqrt{2 \ln 2} \approx 0.059\, s`$；COCO 的貓 $`s \approx 4.81 \times \text{IOD}`$，換算為 **0.28 × 雙眼距離**。
 
-**發現的問題**：以文獻做法在 COCO 上執行時，有 18.7% 的眼睛選到的 mask，比依資料調整的做法大 1.5 倍以上。在臉很小的貓上，分數最高的候選常**同時蓋住兩隻眼睛**（圖 4），兩個中心往中間靠，雙眼距離被低估。
+**發現的問題**：以文獻做法在 COCO 上執行時，有 18.7% 的眼睛選到的 mask，比依資料調整的做法大 1.5 倍以上。在臉很小的貓上，分數最高的候選常**同時蓋住兩隻眼睛**（圖 5），兩個中心往中間靠，雙眼距離被低估。
 
 ![v3.1 vs v3.2 失敗案例](docs/figs/version_compare_fail.jpg)
-*圖 4　文獻做法誤差大幅升高的 3 隻貓（都是沒通過閘門的小臉）。左：人工標註；中：依資料調整（圖中標為 v3.1）；右：文獻做法（圖中標為 v3.2）。輪廓為眼睛 mask，× 為中心，綠色 + 為人工標註位置。*
+*圖 5　文獻做法誤差大幅升高的 3 隻貓（都是沒通過閘門的小臉）。左：人工標註；中：依資料調整（圖中標為 v3.1）；右：文獻做法（圖中標為 v3.2）。輪廓為眼睛 mask，× 為中心，綠色 + 為人工標註位置。*
 
-**表 24**　圖 4 三隻貓的雙眼距離誤差（越低越好）。
+**表 24**　圖 5 三隻貓的雙眼距離誤差（越低越好）。
 
 | 貓（COCO val） | 人工標註的雙眼距離 | 依資料調整 | 文獻做法 |
 |---|---|---|---|
@@ -494,13 +495,13 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 **「排除開發期間看過的 3 張」是什麼**：凍結之前做整合測試時，目視檢查過 3 張測試圖（39769、49810、63552），其中 63552 讓我們加上「雙眼都在自己的輪廓內」這個條件。為了確認結果不是靠這 3 張撐起來的，把它們排除後重算一次（表 28 最後一列），結論相同。
 
 ![最終測試：人工 GT vs pipeline](docs/figs/final_test_gt_vs_pred.jpg)
-*圖 5　最終測試（左：人工盲標；右：pipeline 的 SAM 質心）。圖上標出雙眼距離（IOD）與右眼距離（R-R），單位為像素；同一隻貓在兩欄用同一個代號與顏色，右欄另標可信度。前 4 列為成功案例，後 2 列為失敗案例。*
+*圖 6　最終測試（左：人工盲標；右：pipeline 的 SAM 質心）。圖上標出雙眼距離（IOD）與右眼距離（R-R），單位為像素；同一隻貓在兩欄用同一個代號與顏色，右欄另標可信度。前 4 列為成功案例，後 2 列為失敗案例。*
 
 **發現與失敗分析**：
 1. **SAM 質心比 keypoint 準**，與開發資料的結論一致（中位 NME 0.054 vs 0.125）。
 2. 雙眼距離誤差約 6%；右眼距離約 1%，因為兩隻貓相距數百像素，單眼數像素的誤差相對很小。右眼距離只有 4 對，僅供參考。
 3. **閘門誤放 5 隻，其中 4 隻是閉眼睡覺的貓**：姿態模型仍能定位閉著的眼瞼，正面度條件擋不住。開發資料幾乎都是睜眼正臉，所以只有在 COCO 上人工標註才發現這個問題。
-4. **一隻歸屬錯誤**（圖 5 第 5 列）：YOLO 把重疊的白貓和黑貓合成一個偵測，眼睛點在黑貓上，輪廓卻配對到白貓。
+4. **一隻歸屬錯誤**（圖 6 第 5 列）：YOLO 把重疊的白貓和黑貓合成一個偵測，眼睛點在黑貓上，輪廓卻配對到白貓。
 5. 改進方向（需要新的開發資料，不能用測試資料調）：判斷眼睛是否睜開；在同一個偵測框內出現第二張臉時拆分偵測。
 
 ### 7.3 實驗 C：毫米換算（深度估計）
@@ -560,10 +561,17 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 | 單張照片的尺度誤差 | **±12%** | ±28% |
 
 ![depth compare human](docs/figs/depth_compare_human.jpg)
-*圖 6　人臉瞳距檢驗（第一欄為 COCO 人工標註的眼睛；固定亂數種子從最正面的一組抽 4 張）。深度以亮 = 近顯示，同一列共用色階；框內為估出的瞳距與相對 63 mm 的比值。*
+*圖 7　人臉瞳距檢驗（第一欄為 COCO 人工標註的眼睛；固定亂數種子從最正面的一組抽 4 張）。深度以亮 = 近顯示，同一列共用色階；框內為估出的瞳距與相對 63 mm 的比值。*
 
 ![depth compare cat](docs/figs/depth_compare_cat.jpg)
-*圖 7　貓的深度估計（貓沒有深度的真實值；固定亂數種子抽 4 張有 ≥ 2 隻可量測貓的圖）。框內為各貓的雙眼距離（毫米）、深度、焦距與兩隻的右眼距離。第 1 列兩模型焦距相近但深度差約 1.7 倍；第 3 列深度相同但焦距差 1.26 倍。*
+*圖 8　貓的深度估計（貓沒有深度的真實值；固定亂數種子抽 4 張有 ≥ 2 隻可量測貓的圖）。框內為各貓的雙眼距離（毫米）、深度、焦距與兩隻的右眼距離。第 1 列兩模型焦距相近但深度差約 1.7 倍；第 3 列深度相同但焦距差 1.26 倍。*
+
+![rr mm success cases](docs/figs/rr_mm_success_cases.jpg)
+*圖 9　最終測試的 4 個成功案例：右眼距離的像素值（左欄，人工標註 vs 預測）與毫米估計（中、右欄）。點 A、B 為兩隻貓的右眼，黃線為右眼距離；框內為估出的右眼距離與兩隻貓各自的深度。貓沒有真實距離可對照，毫米值為估計值。*
+
+- **像素距離很準**：4 個案例的右眼距離像素誤差只有 0.1–2.3%。
+- **畫面上的距離不等於實際距離**：402473、551815 的兩隻貓深度幾乎相同（差 1–2 cm），毫米值大致與像素成比例；413395、555705 的兩隻貓前後相差 32–38 cm，實際距離遠大於畫面上看起來的距離（555705 畫面上只有 112 px，估計約 33 cm）。所以右眼距離必須把兩隻貓各自反投影成 3D 才能換算。
+- **毫米值取決於深度模型**：兩個模型對同一對貓的估計相差約 1.5–2 倍，主要來自整體尺度與焦距（表 32、33），所以右眼距離的毫米值不確定度比雙眼距離更大，且沒有直接驗證。
 
 **結論**：
 - **採用 Depth Pro**：T1 斜率最接近 −1、T2 較集中，且人類瞳距檢驗通過（偏差 3%、單張 ±12%）。UniDepth 系統性高估尺度約 14%，未通過。
@@ -610,7 +618,7 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 毫米換算（$`D`$ 為深度圖、$`f`$ 為焦距、$`(c_x, c_y)`$ 為影像中心）：
 
 ```math
-Z_i = \operatorname{median}\left\{ D(x, y) : \left\lVert (x, y) - \tfrac{L_i + R_i}{2} \right\rVert \le 0.5\,\text{IOD}_i,\ (x, y) \in \text{輪廓}_i \right\}
+Z_i = \mathrm{median}\left\{ D(x, y) : \left\lVert (x, y) - \tfrac{L_i + R_i}{2} \right\rVert \le 0.5\,\text{IOD}_i,\ (x, y) \in \text{輪廓}_i \right\}
 ```
 
 ```math
@@ -632,10 +640,10 @@ P(u, v, Z) = \left( \frac{(u - c_x) Z}{f},\ \frac{(v - c_y) Z}{f},\ Z \right),
 | mask IoU | $`\lvert P \cap G \rvert \,/\, \lvert P \cup G \rvert`$ | 輪廓重疊程度 |
 | mask AP | IoU 門檻 $`0.50{:}0.05{:}0.95`$ 下，precision–recall 曲線面積的平均（COCO 標準） | 輪廓分割的整體品質 |
 | 黏連率 | 同時蓋住 ≥ 2 隻貓（各 > 20% 面積）的預測比例 | 「一隻」是否真的只有一隻 |
-| NME | $`\operatorname{mean}\left( \lVert p - g \rVert_2 \,/\, \text{IOD}_{\text{gt}} \right)`$ | 眼睛位置誤差（以雙眼距離為單位） |
-| PCK@t | $`\operatorname{mean}\left( \lVert p - g \rVert_2 \le t \cdot \text{IOD}_{\text{gt}} \right)`$ | 位置誤差在容許範圍內的比例 |
-| MAPE | $`\operatorname{mean}\left( \lvert \text{IOD}_{\text{pred}} - \text{IOD}_{\text{gt}} \rvert \,/\, \text{IOD}_{\text{gt}} \right)`$ | 距離的平均相對誤差 |
-| Bland–Altman | $`\bar{d} \pm 1.96\, \operatorname{SD}(d)`$，$`d = \text{pred} - \text{GT}`$ | 距離誤差的範圍（像素） |
+| NME | $`\mathrm{mean}\left( \lVert p - g \rVert_2 \,/\, \text{IOD}_{\text{gt}} \right)`$ | 眼睛位置誤差（以雙眼距離為單位） |
+| PCK@t | $`\mathrm{mean}\left( \lVert p - g \rVert_2 \le t \cdot \text{IOD}_{\text{gt}} \right)`$ | 位置誤差在容許範圍內的比例 |
+| MAPE | $`\mathrm{mean}\left( \lvert \text{IOD}_{\text{pred}} - \text{IOD}_{\text{gt}} \rvert \,/\, \text{IOD}_{\text{gt}} \right)`$ | 距離的平均相對誤差 |
+| Bland–Altman | $`\bar{d} \pm 1.96\, \mathrm{SD}(d)`$，$`d = \text{pred} - \text{GT}`$ | 距離誤差的範圍（像素） |
 | precision / recall | 正類 = 人工標註雙眼都可見 | 閘門放行的貓是否真的能量 |
 | 95% 信賴區間 | 以圖片為單位的配對 bootstrap 2000 次，取 2.5 / 97.5 百分位 | 差異是否顯著 |
 
