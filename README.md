@@ -652,12 +652,12 @@ P(u, v, Z) = \left( \frac{(u - c_x) Z}{f},\ \frac{(v - c_y) Z}{f},\ Z \right),
 
 | 層次 | 資料 | 回答的問題 |
 |---|---|---|
-| 開發 | Animal-Pose 貓（眼睛位置 ground truth） | 選模型、選參數（交叉驗證） |
-| 精密度 | COCO 照片左右翻轉 | 同一隻貓量兩次是否一致 |
-| 輪廓準確度 | COCO / Open Images 輪廓 ground truth | mask AP、IoU |
-| **最終測試** | COCO val 盲標 ground truth（凍結後評估） | 真實 COCO 照片上的距離誤差 |
-| 毫米：相對深度 | COCO train 同一張圖的兩隻貓 | 深度能否修正遠近差異 |
-| 毫米：絕對尺度 | COCO train 的人眼 ground truth | 毫米尺度是否正確 |
+| Segmentation 輪廓準確度 | COCO / Open Images 輪廓 ground truth | 選模型 |
+| Metrology |  COCO / Animal-Pose 貓（眼睛位置 ground truth） | 選模型、選參數 |
+| Metrology | COCO 照片左右翻轉 | 同一隻貓量兩次是否一致 |
+| **最終測試** | COCO val set 盲標 ground truth | 真實 COCO 照片上的距離誤差 |
+| 毫米：相對深度 | COCO train set 同一張圖的兩隻貓 | 深度能否修正遠近差異 |
+| 毫米：絕對尺度 | COCO train set 的人眼 ground truth | 毫米尺度是否正確 |
 
 ## 9. 已知限制
 
