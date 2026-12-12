@@ -721,7 +721,6 @@ KS = \exp\left(-\frac{d^2}{2 s^2 \kappa^2}\right),\qquad \kappa = 2\sigma,\quad 
 **換算方法**（兩個模型共用；公式見 [§8.2](#82-量測方法與公式)）：
 - 雙眼共用一個**頭部深度**：取雙眼中點、半徑 0.5·IOD 的圓與該隻輪廓的交集，取深度中位數。
 - IOD_mm = IOD_px · Z / f；R–R 以兩隻各自的頭部深度反投影成 3D 再算距離。
-- 實作在 `metric.py`，疊加在 pixel 量測之上；**不修改凍結的 `pipeline.py`**（sha256 仍為 `fd613bea767a`）。
 
 #### 7.3.1 候選模型
 
