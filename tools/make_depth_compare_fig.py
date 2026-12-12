@@ -16,6 +16,9 @@ import matplotlib.pyplot as plt
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.environ.get("WY_ROOT", HERE)
+# METRIC_DEPTH_DIR：深度推論結果；METRIC_OUT_DIR：tools/metric_distance_eval.py 的輸出（per_cat_mm / pairs_mm，依 pipeline 版本）
+MDIR = os.environ.get("METRIC_DEPTH_DIR", os.path.join(HERE, "outputs/metric_depth"))
+MOUT = os.environ.get("METRIC_OUT_DIR", MDIR)
 MODELS = [("depthpro", "Depth Pro"), ("unidepth", "UniDepth v2")]
 OUT = os.path.join(HERE, "docs/figs")
 N, SEED = 4, 0
@@ -78,8 +81,8 @@ def human():
 
 
 def cat():
-    pc = pd.read_csv(os.path.join(HERE, "outputs/metric_depth/per_cat_mm.csv"))
-    pr = pd.read_csv(os.path.join(HERE, "outputs/metric_depth/pairs_mm.csv"))
+    pc = pd.read_csv(os.path.join(MOUT, "per_cat_mm.csv"))
+    pr = pd.read_csv(os.path.join(MOUT, "pairs_mm.csv"))
     pc = pc[(pc.eye_def == "centroid") & (pc.split == "train2017")]
     pr = pr[(pr.eye_def == "centroid") & (pr.split == "train2017")]
     ids = pd.Series(sorted(pr.image_id.unique())).sample(N, random_state=SEED).tolist()
@@ -109,7 +112,7 @@ def cat():
         axs[r, 0].text(0, -0.02, f"COCO train {iid}", transform=axs[r, 0].transAxes, fontsize=7, va="top")
     fig.suptitle("Cats: depth / focal estimates of the two models (random images with >=2 measurable cats, seed 0)\n"
                  "dots = right eyes; depth shown as 1/Z (bright = near), shared scale per row", fontsize=10)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 0.965))   # 留空間給總標題，避免蓋住第一列的子標題
     p = os.path.join(OUT, "depth_compare_cat.jpg"); fig.savefig(p, dpi=90); plt.close(fig)
     print(p)
 

@@ -1,7 +1,7 @@
 """
 公制距離擴充的評估：依 docs/metric_distance.md 事前登記的 T1 / T2 / T3 準則。
 
-輸入：outputs/v3_cat/{per_animal,pairs}.csv、outputs/v3_cat/json（貓 mask）
+輸入：outputs/<PIPELINE_VERSION>_cat/{per_animal,pairs}.csv、json（貓 mask；預設 v3.1）
       outputs/metric_depth/<model>/<image_id>.npz（tools/metric_depth_infer.py 的輸出）
 輸出：outputs/metric_depth/per_cat_mm.csv、pairs_mm.csv、report.txt
 
@@ -13,8 +13,13 @@ from pycocotools import mask as mask_utils
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.environ.get("WY_ROOT", HERE)
-V3 = os.path.join(ROOT, "outputs/v3_cat")
-MD = os.path.join(HERE, "outputs/metric_depth")
+# PIPELINE_VERSION：使用哪一版 pipeline 的量測結果（最終版本 v3.1；README §7.2.7）
+VER = os.environ.get("PIPELINE_VERSION", "v3.1")
+V3 = os.path.join(ROOT, f"outputs/{VER}_cat")
+# METRIC_DEPTH_DIR：深度推論結果（tools/metric_depth_infer.py 的輸出，不隨版本改變）
+MD = os.environ.get("METRIC_DEPTH_DIR", os.path.join(HERE, "outputs/metric_depth"))
+# METRIC_OUT_DIR：本腳本的輸出（per_cat_mm.csv、pairs_mm.csv、report.txt）；預設與深度結果同資料夾
+OUT_DIR = os.environ.get("METRIC_OUT_DIR", MD)
 MODELS = ["depthpro", "unidepth"]
 RADII = [0.3, 0.5, 1.0]
 R_MAIN = 0.5
@@ -92,7 +97,7 @@ def robust_sd(v):
 
 def main():
     pc = per_cat()
-    pc.to_csv(os.path.join(MD, "per_cat_mm.csv"), index=False)
+    pc.to_csv(os.path.join(OUT_DIR, "per_cat_mm.csv"), index=False)
     pr = pd.read_csv(os.path.join(V3, "pairs.csv"))
     pr = pr[pr.both_measurable & ~pr.excluded]
     out = []
@@ -165,7 +170,7 @@ def main():
               f"corr(logZ差, logf差) {np.corrcoef(dz, df)[0, 1]:+.2f}")
 
     prd = pd.DataFrame(pairrows)
-    prd.to_csv(os.path.join(MD, "pairs_mm.csv"), index=False)
+    prd.to_csv(os.path.join(OUT_DIR, "pairs_mm.csv"), index=False)
     P("\n## R–R（centroid, r=0.5）")
     for split in ["train2017", "val2017"]:
         s = prd[(prd.eye_def == "centroid") & (prd.split == split)]
@@ -178,7 +183,7 @@ def main():
         P(f"{split} 兩模型 log(R–R_mm) 差：平均 {d.mean():+.3f}（×{np.exp(d.mean()):.2f}），LoA ±{1.96 * d.std():.3f}")
 
     txt = "\n".join(out)
-    open(os.path.join(MD, "report.txt"), "w").write(txt)
+    open(os.path.join(OUT_DIR, "report.txt"), "w").write(txt)
     print(txt)
 
 

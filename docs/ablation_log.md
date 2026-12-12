@@ -618,3 +618,8 @@ COCO 2017 動物分布（`tools/coco_animal_stats.py` → `outputs/coco_animal_d
 - 失敗案例圖（`docs/figs/version_compare_fail.jpg`，`tools/dump_eye_masks.py` + `tools/make_version_fail_fig.py`）：val 中 v3.2 誤差升高的 3 隻（117374：13.3% → 29.3%；375493：0.2% → 66.5%；398810：3.4% → 11.1%），都是未通過閘門的小臉（GT IOD 5.5 / 4.3 / 18.1 px）。SAM 分數最高的 mask 常同時涵蓋兩隻眼睛或整個眼周，兩個質心靠攏 → IOD **低估**。v3.1 的「面積 ≤ 1.2 倍提示方框」擋掉這種候選（方框依 IOD 設定，約等於一隻眼睛大小）。
 - 程式：`pipeline.py` 預設改回 v3.1（v3.2 保留為實驗選項；已確認預設輸出與原 v3.1 逐位相同）。README / 設計說明 / 範例檔以使用者的 v3.1 版（7bd649a）為基礎，新增 §7.2.7。
 - **§7.3 待重算**：§7.3 的深度統計是用 `outputs/v3_cat`（最小 IOD 15 px）算的，比 v3.1 多了 15–20 px 的貓（train 52 隻 / 23 對；val 2 隻 / 0 對）。只需排除這些貓重新彙整，深度推論不用重跑。依使用者指示暫不改 §7.3。
+
+### §10.11 §7.3（深度）以 v3.1 重新彙整（使用者指示）
+- `tools/metric_distance_eval.py` 加入 `PIPELINE_VERSION`（預設 v3.1）、`METRIC_DEPTH_DIR`、`METRIC_OUT_DIR`；以 v3 執行可逐位重現原報告。
+- v3.1：train 362 隻 / 89 對（原 414 / 112）。T1 斜率 Depth Pro −0.92、UniDepth −0.79，都仍通過 [−1.3, −0.7]；T2 Depth Pro 較集中；**模型選擇（Depth Pro）不變**。數字差異見 `docs/metric_distance.md` 附錄。
+- 貓的深度比較圖以 v3.1 配對重新抽樣並重畫（同時修正總標題蓋住第一列子標題的版面問題）；README §7.3 的數字、列說明、§8 驗證表同步更新。
