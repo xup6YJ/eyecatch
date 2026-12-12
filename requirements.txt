@@ -1,0 +1,18 @@
+# Python 3.11, CUDA 12.1 (於 RTX 4090 / driver 535 驗證)
+# torch 請依 CUDA 版本安裝, 例: pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu121
+torch==2.4.1
+torchvision==0.19.1
+transformers==4.49.0
+huggingface_hub==0.36.2
+safetensors==0.8.0
+ultralytics==8.4.234
+pycocotools==2.0.11
+opencv-python-headless==5.1.0.95
+numpy==2.4.6
+scipy==1.17.1
+pandas==3.1.2
+pillow==13.0.0
+tqdm==4.70.1
+fastapi==0.168.0
+uvicorn==0.56.0
+python-multipart==0.0.34

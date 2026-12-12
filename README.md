@@ -1,0 +1,464 @@
+# EyeCatch — COCO 多隻貓的輪廓 / 眼睛分割與雙眼距離量測
+
+GitHub：<https://github.com/xup6YJ/eyecatch>
+
+## 1. 專案介紹
+
+這個專案把影像分割模型的輸出用在**量測**（metrology）上：
+
+1. 從 COCO 2017 挑出有 **≥2 隻同種動物** 的圖片。本專案選**貓**（羊作為對照物種，理由見 [§7.4](#74-物種選擇為什麼是貓)）。
+2. 用分割模型框出每隻動物的**輪廓**與**眼睛**。
+3. 量測每隻動物的**雙眼距離**（IOD，inter-ocular distance）。
+4. 量測任兩隻動物的**右眼距離**（R–R）。
+5. 說明使用的模型、選擇理由與評估公式（[§7 消融實驗](#7-消融實驗-ablation-study)）。
+6. 說明量測方式、公式與驗證方法（[§8 構思整理](#8-構思整理)）。
+
+量測慣例：
+- 單位為像素。
+- 「左右」指**動物自身的解剖學左右**。貓正面朝鏡頭時，右眼在畫面左側。
+- 眼睛中心同時報告兩種定義：ViTPose keypoint（`kp`）與 SAM 2 眼睛 mask 質心（`centroid`），兩者不混用。
+
+<p align="center"><img src="samples/vis/val2017_39769.jpg" width="48%"> <img src="samples/vis/val2017_413395.jpg" width="48%"></p>
+
+## 2. 技術棧
+
+| 類別 | 使用 |
+|---|---|
+| 語言 / 框架 | Python 3.11、PyTorch 2.4.1（CUDA 12.1） |
+| 動物偵測與實例分割 | Ultralytics **YOLO11x-seg**（8.4.234） |
+| 輪廓精修、眼睛分割 | **SAM 2.1-L**（ultralytics `SAM2Predictor`） |
+| 眼睛 / 鼻子定位 | **ViTPose++-H** + AP-10K 動物 head（transformers 4.49 `VitPoseForPoseEstimation`） |
+| 資料與評估 | pycocotools、NumPy、SciPy（匈牙利配對）、pandas |
+| API | FastAPI + Uvicorn（Swagger UI） |
+| 部署 | Docker（`pytorch/pytorch:2.4.1-cuda12.1-cudnn9-runtime`）、docker compose（NVIDIA GPU） |
+| 實驗比較用（不在主流程） | Mask2Former Swin-L、SAM ViT-H（HF transformers） |
+
+## 3. 系統架構
+
+![architecture](docs/architecture.png)
+
+Mermaid 版本與各函式對應見 [docs/architecture.md](docs/architecture.md)。
+
+## 4. 本地執行
+
+需要 NVIDIA GPU（於 RTX 4090 上驗證，推論約 135 ms/張）。
+
+```bash
+git clone https://github.com/xup6YJ/eyecatch.git && cd eyecatch
+
+# 1) 環境
+python3.11 -m venv env && source env/bin/activate
+pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu121
+pip install -r requirements.txt
+cp .env.example .env            # 視需要修改
+
+# 2) 下載模型權重到 ./models（YOLO11x-seg、SAM 2.1-L、ViTPose++-H AP-10K 轉檔）
+export HF_HOME=$PWD/.cache/hf
+bash scripts/download_models.sh
+export HF_HUB_OFFLINE=1
+
+# 3a) 快速測試：對 samples/images 的 5 張 COCO val 圖執行 → CSV + 視覺化
+python tools/run_folder.py samples/images outputs/demo
+
+# 3b) 啟動 API
+uvicorn api.main:app --host 0.0.0.0 --port 8000
+```
+
+### 重現完整實驗（需要 COCO）
+
+```bash
+# COCO 標註 + ≥2 隻貓的 id 清單 + 只下載需要的圖片（val 17 張、train 495 張）
+SPECIES=cat bash scripts/prepare_coco.sh
+
+# （選用）各動物類別分布統計
+python tools/coco_animal_stats.py
+
+# 主流程：512 張，含翻轉一致性驗證；可中斷續跑，有進度條
+SPECIES=cat python pipeline.py --all
+# 指定圖片：python pipeline.py 39769 263463
+
+# 彙整（套用 configs/cat_exclusions.json 的人工排除）→ outputs/v3_cat/summary.txt
+SPECIES=cat python tools/analyze_v3.py
+
+# 最終測試：與人工盲標 GT 比較
+SPECIES=cat python tools/make_annot_v3.py        # 產生盲標 HTML（outputs/annotate_cat_val.html）
+SPECIES=cat python tools/eval_gt_v3.py data/gt/cat_val_eyes_gt.json
+```
+
+消融實驗腳本（實驗 A 需 Mask2Former，實驗 B 需 Animal-Pose test 影像）：
+`tools/exp_a_animal_seg.py`、`tools/exp_a_bootstrap.py`、`tools/exp_b_eye_seg.py`、`tools/exp_b_stats.py`、`tools/gate_sweep.py`、`tools/dedup_check.py`。各腳本開頭有用法說明。
+
+### 環境變數（`.env.example`）
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| `SPECIES` | `cat` | 目標物種（COCO 類別名）；決定 YOLO 類別與眼睛 prompt 方框（貓 0.20、羊 0.10） |
+| `REFINE` | `1` | 是否以 SAM 2.1 精修輪廓 |
+| `FLIP` | `1` | 批次模式是否做翻轉一致性驗證 |
+| `HF_HOME` / `HF_HUB_OFFLINE` | `./.cache/hf` / `1` | Hugging Face 快取 |
+| `CUDA_VISIBLE_DEVICES` | `0` | 使用的 GPU |
+| `API_USER` / `API_PASSWORD` / `API_KEY` | `demo` / `eyecatch-demo` / 空 | API 驗證 |
+| `MAX_IMAGE_SIDE` | `2048` | 上傳影像長邊上限 |
+
+## 5. Docker 部署
+
+權重**不打包**進映像，以 volume 掛載 `./models`（先在主機執行 `bash scripts/download_models.sh`）。需要 NVIDIA Container Toolkit。
+
+```bash
+cp .env.example .env
+bash scripts/download_models.sh            # 產生 ./models
+docker compose up -d --build               # 建置並啟動（port 8000）
+docker compose logs -f eyecatch-api        # 模型載入約 30–60 秒
+
+# 不用 compose：
+docker build -t eyecatch:v3 .
+docker run --gpus all -p 8000:8000 --env-file .env -v $PWD/models:/app/models:ro eyecatch:v3
+```
+
+映像只包含程式碼、下載腳本、`samples/`（5 張範例圖與 CSV），不含資料集、權重或實驗輸出。
+
+## 6. API 文件與測試帳號
+
+- **Swagger UI：<http://localhost:8000/docs>**（ReDoc：`/redoc`，OpenAPI JSON：`/openapi.json`）
+- **測試帳號**（HTTP Basic）：帳號 `demo`，密碼 `eyecatch-demo`（可在 `.env` 修改）。
+- 也可以在 `.env` 設定 `API_KEY`，改用 header `X-API-Key: <API_KEY>`。
+
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| GET | `/health` | 服務狀態與目前設定（不需驗證） |
+| POST | `/v1/measure` | 上傳影像（multipart 欄位 `image`）；選用參數 `vis=true` 回傳 base64 視覺化，`flip_check=true` 同時做翻轉一致性檢查 |
+
+```bash
+curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg \
+     "http://localhost:8000/v1/measure?vis=true"
+```
+
+回應（節錄）：
+
+```json
+{
+  "species": "cat", "n_animals": 2,
+  "conventions": {"units": "pixel", "left_right": "anatomical (animal's own)", "eye_center_definitions": ["kp", "centroid"]},
+  "animals": [{
+    "id": 0, "det_score": 0.92, "box_xyxy": [12.2, 54.6, 317.9, 470.7], "mask_source": "sam2",
+    "outline": [[[x, y], "..."]],
+    "measurable": true,
+    "gate_checks": {"eye_score": true, "nose_score": true, "resolution": true, "frontal": true, "eyes_in_own_mask": true},
+    "eyes": {"right": {"keypoint": [268.4, 107.1], "centroid": [268.0, 106.6], "eye_box_xyxy": [265, 102, 272, 112], "outline": ["..."]},
+             "left":  {"keypoint": [283.3, 122.2], "centroid": [282.1, 120.5], "eye_box_xyxy": [277, 116, 289, 126], "outline": ["..."]}},
+    "IOD_px": {"kp": 21.25, "centroid": 19.81}
+  }, "..."],
+  "right_eye_pairs": [{"a": 0, "b": 1, "both_measurable": true, "RR_px": {"kp": 294.28, "centroid": 293.57}}]
+}
+```
+
+- `outline` 是簡化後的多邊形（`cv2.approxPolyDP`），不是完整 mask。
+- `measurable=false` 的動物未通過可量測性閘門，**不應採用其量測值**。
+
+## 7. 消融實驗 (Ablation Study)
+
+完整紀錄（含每一步的假設、觀察與否定的假說）見 [docs/ablation_log.md](docs/ablation_log.md)。以下為各主要模型的比較。
+
+### 7.1 實驗 A：動物輪廓分割（偵測器 × SAM 2 精修）
+
+資料為 COCO **val2017**，只評估目標類別。YOLO 與 Mask2Former 以 COCO train 訓練，所以分割一律只在 val 評估。
+
+**羊（主要證據）**：47 張、GT 336 隻
+
+| 設定 | AP | AP50 | AP75 | AP_S | AP_L | Boundary IoU | 黏連率 | ms/img |
+|---|---|---|---|---|---|---|---|---|
+| Mask2Former Swin-L | 0.446 | 0.767 | 0.466 | 0.154 | 0.681 | 0.680 | 9.8% | 56 |
+| YOLO11x-seg | 0.535 | **0.832** | 0.602 | 0.270 | **0.730** | 0.722 | 4.4% | **16** |
+| **YOLO11x → SAM 2.1** | **0.552** | 0.831 | **0.607** | **0.304** | 0.728 | **0.733** | **3.7%** | 115 |
+| M2F → SAM 2.1 | 0.495 | 0.774 | 0.557 | 0.229 | 0.708 | 0.725 | 7.3% | 155 |
+
+**貓（一致性佐證）**：17 張、GT 35 隻
+
+| 設定 | AP | AP50 | AP75 | AP_S | AP_L | Boundary IoU | 黏連率 | ms/img |
+|---|---|---|---|---|---|---|---|---|
+| Mask2Former Swin-L | 0.651 | 0.970 | 0.688 | 0.252 | 0.722 | 0.571 | 8.8% | 56 |
+| YOLO11x-seg | 0.696 | **0.999** | **0.784** | 0.550 | 0.718 | 0.618 | 6.7% | **22** |
+| **YOLO11x → SAM 2.1** | **0.709** | 0.970 | 0.763 | **0.601** | **0.735** | **0.635** | **3.3%** | 111 |
+| M2F → SAM 2.1 | 0.652 | 0.938 | 0.676 | 0.303 | 0.700 | 0.602 | 8.8% | 144 |
+
+配對 bootstrap（以圖片為單位重抽 2000 次）的 ΔAP 與 95% CI：
+
+| 比較 | 羊 | 貓 |
+|---|---|---|
+| YOLO − M2F | **+0.090** [+0.049, +0.124] | +0.045 [−0.043, +0.122] |
+| YOLO+SAM2 − YOLO | +0.016 [+0.000, +0.030] | +0.013 [−0.034, +0.068] |
+| YOLO+SAM2 − M2F+SAM2 | +0.056 [+0.021, +0.084] | +0.057 [+0.002, +0.116] |
+
+偵測信心門檻（IoU 0.5 匹配的 precision / recall）：
+
+| | conf ≥ 0.15 | **conf ≥ 0.25** | conf ≥ 0.35 | conf ≥ 0.5 |
+|---|---|---|---|---|
+| 貓 YOLO | .95 / 1.00 | **1.00 / .97** | 1.00 / .91 | 1.00 / .86 |
+| 羊 YOLO | .72 / .84 | **.80 / .79** | .85 / .76 | .89 / .72 |
+
+視覺比較（第一欄為 COCO GT；挑選方式為「模型間差異最大」的圖，不挑好看的，所以也包含 Mask2Former 較好的例子）：
+
+![exp A cat](docs/figs/exp_a_compare_cat.jpg)
+![exp A sheep](docs/figs/exp_a_compare_sheep.jpg)
+
+**結論**：
+- 偵測器採 **YOLO11x-seg**：羊上顯著較好，快 3.4×，黏連率減半。
+- 輪廓精修用 **SAM 2.1（預設開啟、可關閉）**：增益集中在小目標與邊界。
+- **SAM 2 無法修正錯誤的偵測框**：M2F 把兩隻黏在一起時，M2F→SAM2 仍然黏連。
+- conf 用 ultralytics 預設的 0.25（不是在評估集上調出來的值）；0.5 會漏掉 14% 的貓。
+
+### 7.2 姿態模型：ViTPose++ 人體 head vs AP-10K 動物 head
+
+HF 上的 `usyd-community/vitpose-plus-huge` 只有 COCO 人體 head，`dataset_index` 0–4 輸出相同。AP-10K 動物 head 從 easy_ViTPose 轉換（`tools/convert_ap10k.py`），backbone 與前後處理相同，比較公平。
+
+| 指標 | 人體 head | **AP-10K head** |
+|---|---|---|
+| COCO val 471 張：雙眼 kp 偵出率（score ≥ 0.3） | 77.0% | **85.9%** |
+| COCO：閘門後翻轉 IOD 相對差中位 | 3.39% | **2.67%** |
+| Animal-Pose 羊（GT）：keypoint NME | 0.126 | **0.094** |
+| Animal-Pose 羊（GT）：**IOD bias** | **−19.5%** | +1.6% |
+| Animal-Pose 羊（GT）：IOD MAPE | 19.7% | **6.2%** |
+
+人體 head 會把眼點系統性地往臉中央偏。這種錯誤「穩定但有偏」：翻轉一致性看起來很好，只有 GT 才能揭露。→ 採 **AP-10K head**。
+
+### 7.3 實驗 B：眼睛分割（SAM ViT-H vs SAM 2.1、prompt 方框大小）
+
+資料為 Animal-Pose test（外部 GT，已檢查與 AP-10K 訓練集無重複）。以 GT bbox 輸入 pose，隔離偵測誤差。
+- 眼睛 prompt = ViTPose 眼點（正點）+ 以眼點為中心、半邊長 `h·IOD_pred` 的方框。
+- e = ‖p − g‖ / IOD_gt。
+
+**原設定 h = 0.30 時，SAM 質心反而比 keypoint 差**（羊）：
+
+| 方法 | mask 成功率 | NME | PCK@0.1 | IOD MAPE | BA ±1.96SD | mask 面積/IOD² |
+|---|---|---|---|---|---|---|
+| keypoint | 100% | **0.094** | **62.9%** | **6.2%** | **±13.4 px** | — |
+| SAM-H multi | 96.9% | 0.126 | 45.2% | 12.7% | ±23.3 | 0.196 |
+| SAM-H single | 91.4% | 0.112 | 53.8% | 11.8% | ±21.1 | 0.136 |
+| SAM 2.1 multi | 98.4% | 0.125 | 39.3% | 10.9% | ±23.4 | 0.260 |
+| SAM 2.1 single | 95.3% | 0.105 | 54.9% | 9.2% | ±23.8 | 0.218 |
+
+原因：方框太大時，SAM 切到的是整個眼周區域（含眼眶毛、耳根），不是眼球。
+
+**掃描方框大小，貓**（Animal-Pose test 貓 200 隻，雙眼可見 196）：
+
+| h | 設定 | 成功率 | NME | PCK@0.1 | PCK@0.2 | IOD MAPE | BA ±1.96SD | mask 面積/IOD² |
+|---|---|---|---|---|---|---|---|---|
+| — | keypoint | 100% | 0.097 | 62.8% | 93.6% | 5.1% | ±4.5 | — |
+| 0.10 | SAM 2.1 multi | 82.1% | 0.080 | 73.9% | 96.6% | 5.0% | ±4.5 | 0.054 |
+| 0.15 | SAM 2.1 multi | 99.5% | 0.067 | 82.6% | 97.4% | 5.2% | ±5.2 | 0.093 |
+| **0.20** | **SAM 2.1 multi** | **100%** | **0.061** | **88.0%** | 98.0% | 4.9% | ±5.0 | 0.129 |
+| 0.20 | SAM 2.1 single | 99.0% | 0.062 | 86.3% | 99.0% | **4.6%** | ±4.7 | 0.121 |
+| 0.25 | SAM 2.1 multi | 100% | 0.063 | 87.0% | 98.5% | 5.0% | ±6.4 | 0.147 |
+| 0.30 | SAM 2.1 multi | 100% | 0.066 | 84.4% | 98.0% | 4.9% | ±4.9 | 0.172 |
+
+羊的最佳值為 h = 0.10：SAM 2.1 multi 的 NME 0.069，keypoint 為 0.094。
+
+統計檢定：
+
+| | 羊 | 貓 |
+|---|---|---|
+| 2-fold CV ×50 held-out NME（SAM vs keypoint） | 0.073 vs 0.094 | **0.062 vs 0.097（−37%）** |
+| CV 選中的設定 | sam2_multi@0.10（97/100 次） | sam2_multi@0.20（56 次）、samH_single@0.25（35 次） |
+| 配對 bootstrap ΔNME（採用設定 vs kp） | −0.021 [−0.025, −0.017] | −0.037 [−0.042, −0.032] |
+| Δ\|IOD 相對誤差\| | +0.003 [−0.002, +0.009]（不顯著） | −0.002 [−0.008, +0.004]（不顯著） |
+| 眼睛分割耗時 | SAM-H 241 ms vs **SAM 2.1 83 ms** | — |
+
+視覺比較（第一欄為 Animal-Pose GT；以固定亂數種子 0 抽 8 隻貓）：
+
+![exp B cat](docs/figs/exp_b_eye_compare_cat.jpg)
+
+**結論**：
+- 眼睛分割採 **SAM 2.1-L multimask**，方框半邊長取物種先驗：**貓 0.20、羊 0.10**。最佳方框與眼睛相對大小成正比。
+- 眼睛**位置**：SAM 質心顯著較準。
+- 同一隻的 **IOD**：兩種定義無顯著差異。keypoint 兩眼的誤差高度相關，在相減時抵消。
+- 跨動物的 **R–R**：兩隻動物的誤差不會抵消，取決於絕對定位誤差，所以以**質心為主要報告值**。
+
+### 7.4 物種選擇：為什麼是貓
+
+| Animal-Pose test，AP-10K | 羊 | 貓 |
+|---|---|---|
+| GT 雙眼可見 | 64% | **98%** |
+| 閘門 precision / recall | 81.9% / 99.2% | **100% / 96.9%** |
+| keypoint NME | 0.094 | 0.097 |
+| keypoint IOD MAPE | 6.2% | **5.1%** |
+| keypoint Bland–Altman ±1.96SD | ±13.4 px | **±4.5 px** |
+
+貓的優勢不在「眼睛大所以定位準」：以 IOD 正規化後，兩者 NME 相同。真正的優勢在**正面率高**，被遮擋眼睛的幻覺較少。
+
+### 7.5 可量測性閘門
+
+| 版本 | 條件 | 效果 |
+|---|---|---|
+| 無閘門 | — | COCO 471 張：翻轉 IOD 差中位 9.5%，左右錯置約 39% |
+| + 分數、解析度、正面度 ≥ 0.8 | 雙眼 kp ≥ 0.5、IOD ≥ 15 px、正面度 | 翻轉 IOD 差 **2.7%**，左右錯置 **6.3%** |
+| + 鼻 kp ≥ 0.5 | | 羊：左右錯置 3.7% → 2.5% |
+| 正面度 0.8 → **0.9** | 2-fold CV ×20 選出 | 羊：held-out precision 81.9% → 84.9%，recall 99.2% → 96.7% |
+| + **雙眼在自身輪廓內**（v3） | 防止眼點落在另一隻臉上 | COCO 貓量測集觸發 65 隻 |
+
+信心分數**不能**判斷可見性：Animal-Pose 中 GT 看不到的眼睛，**100%** 被給了 ≥0.5 的分數。
+
+v3 在 COCO 貓量測集上，閘門通過者與未通過者的翻轉 IOD 相對差中位分別為 **2.9% 與 14.5%**。
+
+### 7.6 v3 整體結果（COCO 貓量測集：val 17 + train 495 張）
+
+| 項目 | 結果 |
+|---|---|
+| val 輪廓 | mask AP **0.714**（AP50 0.970），匹配 GT IoU 中位 0.897 |
+| 通過閘門 | 457 / 1145 隻（39.9%） |
+| R–R 配對 | **131 對**（人工排除拼貼 / 鏡像 / 畫作後；排除前 204 對） |
+| IOD 中位（kp / centroid） | 30.2 / 30.9 px；兩定義差 −0.71 px，95% LoA [−4.38, +2.97] |
+| 眼睛 mask 成功率 | 96.5%；質心與 kp 偏移中位 1.8 px |
+| 翻轉一致性（通過者） | IOD 差中位 2.9%；左右錯置 kp 3.7% / centroid 2.2%；R–R 差中位 0.7–0.9% |
+| 估計不確定度（由 Animal-Pose 貓 GT 換算） | R–R 1σ：centroid ±2.4 px、kp ±3.5 px；IOD MAPE 4.9% / 5.1% |
+| 速度 | 135 ms/張（RTX 4090） |
+
+測試資料 CSV 範例在 `samples/csv/`：
+
+| 檔案 | 內容 |
+|---|---|
+| `v3_cat_per_animal_sample.csv` | 每隻：val 全部 + train 50 筆 |
+| `v3_cat_pairs_sample.csv` | 每對 |
+| `exp_a_*_summary.csv` | 實驗 A |
+| `exp_b_prompt_sweep_*.csv` | 實驗 B 方框掃描 |
+
+### 7.7 最終測試（COCO val 人工盲標，凍結後只評一次）
+
+- 資料：COCO val2017 中 ≥2 隻貓的 **17 張、35 隻**（COCO GT 實例），由使用者以 `tools/make_annot_v3.py` 產生的工具**盲標**（整張圖 + 該貓放大圖，看不到任何模型預測）。標注檔：`samples/gt/cat_val_eyes_gt.json`。
+- 重現：`SPECIES=cat python tools/eval_gt_v3.py samples/gt/cat_val_eyes_gt.json`（輸出 `samples/gt/final_test.txt`）。
+- 凍結：`pipeline.py` sha256 `fd613bea767a`，評估時再次核對一致。CI = 以**圖片**為單位 bootstrap 2000 次。
+- GT 組成：雙眼可見 18 隻、單眼可見 6、雙眼都看不到 5、臉看不到 6。
+
+| 指標（通過閘門且 GT 雙眼可見，n=14 隻） | keypoint | SAM 2 質心 |
+|---|---|---|
+| NME **中位數** | 0.117 | **0.053** |
+| NME 平均（含 1 隻身分錯置） | 0.534 | 0.484 |
+| NME 平均（排除該隻） | 0.121 | **0.078** |
+| PCK@0.1 / @0.2 | 35.7% / 82.1% | **67.9% / 85.7%** |
+| 左右錯置 | 0% | 0% |
+| IOD bias / MAPE [95% CI] | +3.8% / 6.7% [4.2, 10.1] | **+1.0% / 5.9%** [3.8, 8.5] |
+| IOD Bland–Altman | +1.83 ± 5.59 px | **+0.24 ± 5.85 px** |
+| **R–R**（兩隻皆通過閘門，n=4 對）MAPE [CI] | 1.88% [0.4, 4.0] | **0.99%** [0.2, 1.8] |
+| R–R 絕對誤差中位 / BA | 3.3 px / +0.50 ± 10.65 px | **1.6 px** / +0.94 ± 6.87 px |
+
+| 偵測與閘門 | 結果 |
+|---|---|
+| 偵測 | 34/35 隻；輪廓與 GT 的 IoU 中位 0.897 |
+| 閘門（正類 = GT 雙眼可見） | 通過 19 隻：precision **73.7%**（14/19），recall **77.8%**（14/18） |
+| 敏感度：排除凍結前看過的 3 張 | precision 86.7%、recall 76.5%；IOD MAPE kp 7.1% / 質心 6.4%；R–R 相同 |
+
+![最終測試：人工 GT vs pipeline](docs/figs/final_test_gt_vs_pred.jpg)
+*左欄：使用者盲標的 GT（黃 = 右眼、洋紅 = 左眼、黃線 = 兩兩右眼距離；"no eyes" = 標為看不到）；右欄：pipeline v3。前 4 列 = 全部 4 對可報告 R–R 的圖；後 2 列 = 失敗案例。*
+
+**解讀與失敗分析**
+1. **定位：SAM 2 質心優於 keypoint**，與開發集（Animal-Pose）的結論一致。COCO 上中位 NME 0.053 vs 0.117；Animal-Pose 上 0.062 vs 0.097。因此主報告值用質心。
+2. **IOD 誤差約 6%（MAPE），R–R 約 1%**。R–R 的相對誤差小，是因為兩隻貓的距離（數百 px）遠大於單眼誤差（數 px）。不過只有 4 對，CI 很寬，不能做強結論。
+3. **閘門誤放 5 隻，其中 4 隻是閉眼睡覺的貓**（39769 兩隻、187236、478393）。ViTPose 仍能定位閉著的眼瞼，分數也高，正面度條件擋不住。另 1 隻（49810 #0）臉轉開。開發集 Animal-Pose 的閘門 precision 是 100%，因為幾乎都是睜眼正臉的寵物照。**這是開發集與 COCO 之間的分布差異**，只有在 COCO 上人工標注才發現得到。
+   - 定義問題：閉眼時「眼睛位置」仍可由眼瞼判斷。若把閉眼也算可量，precision 會更高，但這 4 隻沒有 GT 座標，無法計算。本報告採**嚴格定義**：標注者判斷看不到就算看不到。
+4. **身分錯置 1 隻**（333772）：YOLO 把白貓和黑貓黏成一個偵測，眼睛點在黑貓上，輪廓卻配對到白貓。合併後的輪廓涵蓋兩隻，所以 `eyes_in_own_mask` 也擋不住。量到的 IOD 其實是黑貓的（29.1 vs GT 27.8 px），但歸屬錯誤。這是「多動物重疊 → 偵測合併」的已知弱點（實驗 A 的黏連率 3.3%）。
+5. **改進方向**（未做，避免在測試集上調參）：
+   - 加眼睛「睜開與否」分類，例如以 SAM 眼睛 mask 的長寬比或面積對 IOD² 比例判斷。
+   - 對同一偵測框內出現第二張臉時拆分偵測。
+   - 以上都需要新的開發資料來調，不能用這 17 張。
+
+## 8. 構思整理
+
+較完整的版本見 [docs/design_notes.md](docs/design_notes.md)，包含所有公式。
+
+### 8.1 決策脈絡
+
+1. **先找出真正難的地方**：COCO 沒有動物眼睛的標註。分割可以用 COCO GT 評估，但「眼睛位置」與「距離」沒有現成 GT，所以驗證設計是本題的核心。
+2. **第一個 bug 帶來的教訓**：初版把「左眼」取成鼻子（keypoint 索引錯）。之後每一步都先做 sanity check（翻轉一致性、目視），不只看數字是否合理。
+3. **姿態模型**：發現 HF 版 ViTPose++ 只有人體 head，於是自行轉換 AP-10K 動物 head，兩者並跑比較。人體 head 的 IOD 低估 19.5%，這是只有 GT 才看得出的「穩定但有偏」。
+4. **眼睛中心兩種定義並報**：keypoint 與 SAM 眼睛 mask 質心，同一量絕不混用。後續實驗證明兩者各有優勢：IOD 等價，R–R 質心較準。
+5. **閘門**：發現模型對看不到的眼睛仍給高分（100% 幻覺），所以分數不能當可見性，改用幾何條件。正面度門檻以交叉驗證選出。
+6. **物種**：先以全物種的可量測率選了羊。後來討論「貓眼睛較大是否較好抓」，用外部 GT 實測後發現答案是「不是因為眼睛大，而是因為正面率高」，於是改以貓為主、羊為對照。
+7. **外部 GT**：翻轉一致性只證明精密度，不證明準確度。採用 Animal-Pose，並用 pHash + dHash 檢查與 AP-10K 訓練集沒有重複。
+8. **實驗 A / B**：
+   - 用配對 bootstrap 與交叉驗證做決策，不只比平均值。
+   - 有些假設被實驗否定，例如「SAM 2 會把相鄰的羊黏在一起」，實際上黏連率反而下降。
+   - 原本 0.30 的方框太大；最佳方框大小與物種有關。
+9. **整合時的失敗案例**：一隻貓在圓形鏡框前。SAM 2 分割出了鏡框，ViTPose 把前景貓的眼睛點到後面那隻臉上，產生 R–R = 2.6 px 的假量測。為此加了兩個防護：精修一致性檢查、眼睛須在自身輪廓內。
+10. **人工排除**：拼貼、鏡子倒影、畫作上的貓，R–R 沒有物理意義，而且所有自動檢查都會通過，只能人工排除（21 張）。
+11. **驗證流程**：
+    - 所有參數只在 Animal-Pose 上用 CV 調整。
+    - 調整完後**凍結 pipeline**（記錄 sha256）。
+    - 再由人工盲標 COCO val 17 張 / 35 隻作為最終測試，只評一次。
+    - COCO test2017 的標註不公開，所以以 val 作為測試集。
+12. **視覺化比較**：第一欄一律放 Ground Truth。挑圖用「模型間差異最大」或固定亂數種子，不挑好看的。
+
+### 8.2 量測方法與公式
+
+- 眼睛中心：
+  - `kp` = ViTPose keypoint
+  - `centroid` = (1/|M|) Σ_{(x,y)∈M} (x, y)，M 為 SAM 2 眼睛 mask
+- **雙眼距離** IOD_i = ‖L_i − R_i‖₂
+- **右眼距離** R–R_ij = ‖R_i − R_j‖₂（同圖所有 i < j 的配對，兩隻皆須通過閘門）
+- **正面度** = IOD / mean(‖L − N‖, ‖R − N‖)，N 為鼻點
+- **誤差傳播**：兩隻動物的誤差獨立時，σ_RR ≈ √2 · σ_1D
+
+### 8.3 評估指標公式
+
+| 指標 | 公式 |
+|---|---|
+| mask IoU | \|P ∩ G\| / \|P ∪ G\| |
+| COCO mask AP | IoU 門檻 0.50:0.05:0.95，各門檻 101 點插值 PR 曲線面積的平均（pycocotools） |
+| Boundary IoU | 只在輪廓附近 d = 2% 影像對角線的邊界帶內計算 IoU |
+| 黏連率 | 預測 mask 同時覆蓋 ≥2 隻 GT 動物、各 >20% 面積的比例 |
+| NME | mean(‖p − g‖₂ / IOD_gt) |
+| PCK@t | mean(‖p − g‖₂ / IOD_gt ≤ t)，t = 0.1、0.2 |
+| IOD bias / MAPE | mean(r) / mean(\|r\|)，r = (IOD_pred − IOD_gt) / IOD_gt |
+| Bland–Altman | mean(d) ± 1.96·SD(d)，d = pred − GT（px） |
+| 閘門 precision / recall | 正類 = GT 雙眼可見 |
+| 信賴區間 | 以圖片（或動物）為單位的配對 bootstrap，2000 次，取 2.5 / 97.5 百分位 |
+| 選參 | 2-fold CV 重複 50 次：一半選參、另一半報告 |
+
+### 8.4 驗證方法
+
+| 層次 | 資料 | 回答的問題 |
+|---|---|---|
+| 開發集 | Animal-Pose test 貓 200 隻（外部 GT、無洩漏） | 準確度、選參數（CV） |
+| 精密度 | COCO 量測集的水平翻轉 | IOD 不變、L/R 互換是否正確；只驗證，不篩選 |
+| 輪廓準確度 | COCO val GT mask | mask AP、IoU |
+| 最終測試 | COCO val 人工盲標（凍結後只評一次） | COCO 情境、多隻貓 R–R 的真實準確度 |
+
+## 9. 已知限制
+
+1. **拼貼圖、鏡像、畫作**：COCO 的 cat 標註不保證是同一場景的真實動物。拼貼 11 張、鏡子或倒影 6 張只排除 R–R；畫作或印刷品 4 張整張排除。這些是**人工排除**的（清單在 `configs/cat_exclusions.json`）。這些圖全部通過閘門與翻轉檢查，目前 pipeline 無法自動辨識。對新影像使用 API 時，使用者需自行確認。
+2. 凍結前曾看過 3 張 val 圖（39769、49810、63552）；最終測試已另報排除這 3 張的敏感度分析（§7.7），結論不變。
+3. 人工 GT 只由一人標一次，無法估計標注者本身的誤差。
+4. val 樣本小（17 張 / 35 隻；兩隻皆通過閘門的 R–R 只有 **4 對**），R–R 的最終測試信賴區間很寬，只能當佐證。
+5. **閉眼**：閘門無法辨識閉眼睡覺的貓（最終測試的 5 隻誤放中有 4 隻是閉眼）。開發集 Animal-Pose 幾乎都是睜眼正臉，所以開發時沒有發現。
+6. **偵測合併 → 身分錯置**：兩隻重疊的貓被 YOLO 合成一個偵測時，眼睛可能被算給錯的那隻（最終測試 1/14）。
+7. 只有**像素**單位：沒有相機參數，R–R 是影像平面距離，不是 3D 距離。
+8. 3/4 側臉：正面度單一指標的分辨力有限。
+9. 眼睛 prompt 方框為物種先驗（貓 0.20、羊 0.10），換物種需重新調整。
+
+## 10. 專案結構
+
+```
+├── pipeline.py              # 主流程 v3（已凍結）
+├── pipeline_v2.py           # 舊版（§1–§5 實驗使用）
+├── api/main.py              # FastAPI
+├── tools/
+│   ├── run_folder.py        # 任意資料夾推論 → CSV + 視覺化
+│   ├── analyze_v3.py        # v3 彙整
+│   ├── make_annot_v3.py     # 盲標 HTML
+│   ├── eval_gt_v3.py        # 最終測試評估
+│   ├── make_ids.py, download_coco_images.py, coco_animal_stats.py
+│   ├── convert_ap10k.py     # AP-10K head 轉 transformers
+│   ├── exp_a_*.py, exp_b_*.py, gate_sweep.py, dedup_check.py
+│   └── make_arch_fig.py, make_comparison_figs.py, make_eye_compare_fig.py
+├── scripts/                 # download_models.sh、prepare_coco.sh
+├── configs/cat_exclusions.json
+├── samples/                 # 範例圖（images/，含 SOURCES.csv）、視覺化（vis/）、CSV（csv/）
+├── docs/                    # architecture.{md,png}、design_notes.md、ablation_log.md、figs/
+├── Dockerfile, docker-compose.yml, .dockerignore
+├── requirements.txt, .env.example
+```
+
+## 11. 授權與資料來源
+
+- **YOLO11 / ultralytics 為 AGPL-3.0**。本專案（含 API 服務）若公開部署，需以 AGPL 相容方式提供原始碼。
+- SAM 2：Apache-2.0。ViTPose：Apache-2.0。AP-10K head 權重來自 easy_ViTPose。
+- `samples/images/` 的 5 張圖來自 COCO val2017（Flickr，各圖授權見 `samples/images/SOURCES.csv`）。
+- 外部 GT：Animal-Pose（Cao et al., ICCV 2019）。不隨本 repo 散佈。

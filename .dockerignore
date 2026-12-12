@@ -1,0 +1,14 @@
+CLAUDE.md
+claude.md
+env/
+.venv/
+.cache/
+data/
+models/
+outputs/
+**/__pycache__
+*.pyc
+*.bak
+.env
+.git
+docs/

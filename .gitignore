@@ -1,0 +1,22 @@
+# 使用者私人筆記 / 決策紀錄 — 不上傳
+CLAUDE.md
+claude.md
+
+# 環境與快取
+env/
+.venv/
+.cache/
+__pycache__/
+*.pyc
+.env
+
+# 大型資料、權重、輸出 (以 scripts/ 下載或重現)
+data/
+models/
+outputs/
+*.pt
+*.pth
+*.safetensors
+
+# 備份
+*.bak

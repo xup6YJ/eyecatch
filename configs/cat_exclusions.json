@@ -1,0 +1,143 @@
+{
+ "protocol": "人工目視檢查 v3 中有可量 R–R 配對的 139 張縮圖 (outputs/v3_cat/vis)；僅依影像內容判斷，未參考量測數值。",
+ "reasons": {
+  "collage": "多張照片拼貼，不同格的貓不在同一物理場景，R–R 無意義（各隻 IOD 仍有效）",
+  "mirror_reflection": "鏡子/玻璃倒影，同一隻貓出現兩次，R–R 無意義（實體貓 IOD 有效）",
+  "depicted_not_real": "畫作/印刷品/書封上的貓，非真實動物，整張不量測"
+ },
+ "items": [
+  {
+   "split": "train2017",
+   "image_id": 169426,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 179725,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 200241,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 244933,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 298479,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 305546,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 373024,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 396933,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 497103,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 517178,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 534347,
+   "reason": "collage",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 115524,
+   "reason": "mirror_reflection",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 304832,
+   "reason": "mirror_reflection",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 388976,
+   "reason": "mirror_reflection",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 393547,
+   "reason": "mirror_reflection",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 540844,
+   "reason": "mirror_reflection",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 76195,
+   "reason": "mirror_reflection",
+   "scope": "pairs"
+  },
+  {
+   "split": "train2017",
+   "image_id": 180445,
+   "reason": "depicted_not_real",
+   "scope": "image"
+  },
+  {
+   "split": "train2017",
+   "image_id": 189504,
+   "reason": "depicted_not_real",
+   "scope": "image"
+  },
+  {
+   "split": "train2017",
+   "image_id": 236031,
+   "reason": "depicted_not_real",
+   "scope": "image"
+  },
+  {
+   "split": "train2017",
+   "image_id": 253177,
+   "reason": "depicted_not_real",
+   "scope": "image"
+  }
+ ],
+ "uncertain": [
+  {
+   "split": "train2017",
+   "image_id": 358083,
+   "note": "兩隻花紋相同、姿勢相近，疑似鏡像但無法確定；暫保留"
+  }
+ ]
+}
