@@ -1,14 +1,15 @@
 """
-Pipeline v3 — COCO 多隻動物：輪廓 / 眼睛分割 → 雙眼距離、兩隻動物右眼距離
-(各元件的選擇依據見 docs/ablation_log.md)
+Pipeline v3.1（最終版本，預設；PIPELINE_VERSION 可切換）— COCO 多隻動物：輪廓 / 眼睛分割 → 雙眼距離、兩隻動物右眼距離
+(各元件的選擇依據見 README §7；右欄為對應章節)
 
   影像
-   ├─ YOLO11x-seg (conf 0.25, 只取目標物種)            → 動物 bbox                     §6, §8.1b
-   │    └─ SAM 2.1-L (bbox prompt)                     → 動物輪廓 mask  [第 2 題]       §6
-   └─ ViTPose++-H AP-10K head (輸入 YOLO bbox)          → L/R 眼、鼻 keypoint + score   §1, §2, §7.1
-        ├─ 可量測性閘門: 雙眼 kp≥0.5、鼻 kp≥0.5、IOD≥15px、正面度≥0.9、雙眼在自身輪廓內   §3b, §7.4
+   ├─ YOLO11x-seg (conf 0.25, 只取目標物種)            → 動物 bbox                     §7.1
+   │    └─ SAM 2.1-L (bbox prompt)                     → 動物輪廓 mask  [第 2 題]       §7.1
+   └─ ViTPose++-H AP-10K head (輸入 YOLO bbox)          → L/R 眼、鼻 keypoint + score   §7.2.1
+        ├─ 可量測性閘門: 雙眼 kp≥0.5、鼻 kp≥0.5、IOD≥20px（v3 為 15px）、正面度≥0.9、雙眼在自身輪廓內；
+        │    20–30px 標「中」、≥30px 標「高」可信度   §7.2.3
         └─ SAM 2.1-L (kp 正點 + 半邊長 = 物種先驗·IOD 的方框, multimask)
-                                                        → 眼睛 mask / bbox [第 2 題]    §7.2, §8.2
+                                                        → 眼睛 mask / bbox [第 2 題]    §7.2.2、§7.2.4
               └─ 眼睛中心 = keypoint 與 mask 質心 (兩者並報、絕不混用)
                    → 每隻雙眼距離 IOD [第 3 題]、任兩隻右眼距離 R–R [第 4 題]
   驗證: 水平翻轉一致性 (精密度; 鏡像後解剖學左右互換) / COCO GT mask IoU (僅 val)
@@ -39,29 +40,29 @@ FLIP = os.environ.get("FLIP", "1") == "1"
 
 COCO_CAT_ID = {"bird": 16, "cat": 17, "dog": 18, "horse": 19, "sheep": 20, "cow": 21,
                "elephant": 22, "bear": 23, "zebra": 24, "giraffe": 25}
-EYE_BOX_PRIOR = {"cat": 0.20, "sheep": 0.10}           # 眼睛 prompt 方框半邊長 / IOD (§7.2, §8.2); 其他物種用 0.15
+EYE_BOX_PRIOR = {"cat": 0.20, "sheep": 0.10}           # 眼睛 prompt 方框半邊長 / IOD (README §7.2.2); 其他物種用 0.15
 EYE_HALF = EYE_BOX_PRIOR.get(SPECIES, 0.15)
-DET_CONF = 0.25                                         # §8.1b
+DET_CONF = 0.25                                         # README §7.1（表 15）
 REFINE_MIN_IOU = 0.5                                    # SAM2 輪廓須與 YOLO mask 一致, 否則退回 YOLO mask
-G_SCORE, G_NOSE, G_RES, G_FRONTAL = 0.5, 0.5, 15.0, 0.9  # §3b, §7.4
+G_SCORE, G_NOSE, G_RES, G_FRONTAL = 0.5, 0.5, 15.0, 0.9  # README §7.2.3；G_RES 15 為 v3，v3.1 改 20（見下）
 IN_MASK_R, EYE_AREA_CAP = 0.15, 1.2                     # 眼在自身輪廓內的容許半徑 (×IOD)、眼睛 mask 面積上限 (×提示框)
-# 版本（README §7.10 / ablation log §10）：
+# 版本（README §7.2.3、§7.2.4）：
 #   v3   = 最終測試前凍結的版本（最小 IOD 15 px）
 #   v4   = 實驗：3 個參數改成開發資料最佳值 → 新增的小臉精密度差，未採用
 #   v3.1 = 預設（最終版本）：v3 + 最小 IOD 20 px（COCO train 翻轉一致性分組分析）+ 依 IOD 的可信度標記
-#   v3.2 = 實驗（未採用，README §7.2.7）：v3.1 + 輪廓內半徑 0.28（COCO/AP-10K OKS 換算）+ 眼睛 mask 以 SAM 標準選法（取預測分數最高）
+#   v3.2 = 實驗（未採用，README §7.2.4）：v3.1 + 輪廓內半徑 0.28（COCO/AP-10K OKS 換算）+ 眼睛 mask 以 SAM 標準選法（取預測分數最高）
 VERSION = os.environ.get("PIPELINE_VERSION", "v3.1")
 CONF_TIERS = None
 EYE_SELECT = "rule"                                     # rule = 含 kp、面積 ≤ EYE_AREA_CAP × 方框、取最高分；sam = 只取最高分
 if VERSION in ("v3.1", "v3.2"):
     G_RES = 20.0
-    # (IOD 下限 px, 標籤, COCO train 上的左右錯置率, 翻轉 IOD 差中位) —— ablation log §10.5
+    # (IOD 下限 px, 標籤, COCO train 上的左右錯置率, 翻轉 IOD 差中位) —— README §7.2.3 表 22
     CONF_TIERS = [(30.0, "high", 0.005, 0.021), (20.0, "medium", 0.022, 0.032)]
 if VERSION == "v3.2":
-    # 可信度分級同 v3.1，但改用 SAM 選法後以 v3.2 自己在 COCO train 的翻轉一致性重新統計（ablation log §10.8）
+    # 可信度分級同 v3.1，但改用 SAM 選法後以 v3.2 自己在 COCO train 的翻轉一致性重新統計（README §7.2.4）
     CONF_TIERS = [(30.0, "high", 0.013, 0.021), (20.0, "medium", 0.056, 0.032)]
-    IN_MASK_R = 0.28      # OKS：眼睛 σ = 0.025（COCO、AP-10K），KS = 0.5 時容許 0.059·√面積 ≈ 0.28·IOD（README §7.10.2）
-    EYE_SELECT = "sam"    # Segment Anything 的標準做法：多個候選取預測 IoU 分數最高者（README §7.10.3）
+    IN_MASK_R = 0.28      # OKS：眼睛 σ = 0.025（COCO、AP-10K），KS = 0.5 時容許 0.059·√面積 ≈ 0.28·IOD（README §7.2.4）
+    EYE_SELECT = "sam"    # Segment Anything 的標準做法：多個候選取預測 IoU 分數最高者（README §7.2.4）
 elif VERSION == "v4":
     G_RES = 10.0          # 最小 IOD：Animal-Pose 貓縮小影像的配對比較，質心誤差 ≤ 原解析度 ×1.5 的最小值
     IN_MASK_R = 0.32      # 正確 keypoint 誤差 / IOD 的第 99 百分位（Animal-Pose 貓）
