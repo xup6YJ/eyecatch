@@ -564,7 +564,7 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 *圖 9　貓的深度估計（貓沒有深度的真實值；固定亂數種子抽 4 張有 ≥ 2 隻可量測貓的圖）。框內為各貓的雙眼距離（毫米）、深度、焦距與兩隻的右眼距離。第 1 列兩模型焦距相近但深度差約 1.7 倍；第 3 列深度相同但焦距差 1.26 倍。*
 
 ![rr mm success cases](docs/figs/rr_mm_success_cases.jpg)
-*圖 10　最終測試的 4 個成功案例：右眼距離的像素值（左欄，ground truth vs 預測）與毫米估計（中、右欄）。點 A、B 為兩隻貓的右眼，黃線為右眼距離；框內為估出的右眼距離與兩隻貓各自的深度。貓沒有真實距離可對照，毫米值為估計值。*
+*圖 10　以圖 7 的 4 個成功案例進行實際距離估測：右眼距離的像素值（左欄，ground truth vs 預測）與毫米估計（中、右欄）。點 A、B 為兩隻貓的右眼，黃線為右眼距離；框內為估出的右眼距離與兩隻貓各自的深度。貓沒有真實距離可對照，毫米值為估計值。*
 
 - **像素距離很準**：4 個案例的右眼距離像素誤差只有 0.1–2.3%。
 - **畫面上的距離不等於實際距離**：402473、551815 的兩隻貓深度幾乎相同（差 1–2 cm），毫米值大致與像素成比例；413395、555705 的兩隻貓前後相差 32–38 cm，實際距離遠大於畫面上看起來的距離（555705 畫面上只有 112 px，估計約 33 cm）。所以右眼距離必須把兩隻貓各自反投影成 3D 才能換算。
@@ -641,21 +641,20 @@ P(u, v, Z) = \left( \frac{(u - c_x) Z}{f},\ \frac{(v - c_y) Z}{f},\ Z \right),
 | PCK@t | $`\mathrm{mean}\left( \lVert p - g \rVert_2 \le t \cdot \text{IOD}_{\text{gt}} \right)`$ | 位置誤差在容許範圍內的比例 |
 | MAPE | $`\mathrm{mean}\left( \lvert \text{IOD}_{\text{pred}} - \text{IOD}_{\text{gt}} \rvert \,/\, \text{IOD}_{\text{gt}} \right)`$ | 距離的平均相對誤差 |
 | Bland–Altman | $`\bar{d} \pm 1.96\, \mathrm{SD}(d)`$，$`d = \text{pred} - \text{GT}`$ | 距離誤差的範圍（像素） |
-| precision / recall | 正類 = ground truth 中雙眼都可見 | 閘門放行的貓是否真的能量 |
 | 95% 信賴區間 | 以圖片為單位的配對 bootstrap 2000 次，取 2.5 / 97.5 百分位 | 差異是否顯著 |
 
-### 8.4 驗證方法
+### 8.4 資料與驗證
 
 **[題 6]**
 
-**表 34**　驗證架構：每一層回答的問題。
+**表 34**　資料與驗證。
 
 | 層次 | 資料 | 回答的問題 |
 |---|---|---|
 | Segmentation 輪廓準確度 | COCO / Open Images 輪廓 ground truth | 選模型 |
 | Metrology |  COCO / Animal-Pose 貓（眼睛位置 ground truth） | 選模型、選參數 |
 | Metrology | COCO 照片左右翻轉 | 同一隻貓量兩次是否一致 |
-| **最終測試** | COCO val set 盲標 ground truth | 真實 COCO 照片上的距離誤差 |
+| **最終測試** | COCO val set 盲標 ground truth | 測試開發框架在真實 COCO 照片上模型預測與手動標註的距離誤差 |
 | 毫米：相對深度 | COCO train set 同一張圖的兩隻貓 | 深度能否修正遠近差異 |
 | 毫米：絕對尺度 | COCO train set 的人眼 ground truth | 毫米尺度是否正確 |
 
