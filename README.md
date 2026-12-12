@@ -217,73 +217,40 @@ docker run --gpus all -p 8000:8000 -v $PWD/models:/app/models eyecatch:v3
 
 ## 6. API 文件與測試帳號
 
-啟動服務後（`uvicorn api.main:app --port 8000` 或 `docker compose up`，載入模型約 20–30 秒）：
-
-### 6.1 網頁介面（一般使用者）：<http://localhost:8000/>
-
-1. **登入頁**：頁面上直接顯示測試帳號。
-2. 登入後進入**上傳頁**：選擇或拖曳照片 → 按「開始量測」。
-3. 左邊顯示標註好的圖（輪廓、眼睛、雙眼距離、右眼連線），右邊用表格列出每隻的雙眼距離與每對的右眼距離（像素，另附「約 mm / 約 cm」估計欄）。
-
-登入後會發一個 8 小時有效的 token（`TOKEN_TTL_SEC` 可調），之後的請求都用這個 token，瀏覽器不會記住密碼；關閉分頁或按「登出」即失效。
-
-### 6.2 API（開發者）：<http://localhost:8000/docs>
-
-- Swagger UI 頁首顯示測試帳號與使用步驟；按 **Authorize** 登入後即可在頁面上試用。
-- **測試帳號**（HTTP Basic）：帳號 `demo`，密碼 `eyecatch-demo`（可在 `.env` 的 `API_USER` / `API_PASSWORD` 修改）。設定 `API_KEY` 後也可改用 header `X-API-Key`。
+- **啟動**：`uvicorn api.main:app --port 8000` 或 `docker compose up`（載入模型約 20–30 秒）。
+- **測試帳號**（HTTP Basic）：`demo` / `eyecatch-demo`（可在 `.env` 的 `API_USER` / `API_PASSWORD` 修改；設定 `API_KEY` 後也可用 header `X-API-Key`）。
+- **網頁介面** <http://localhost:8000/>：登入 → 上傳照片 → 顯示標註圖與每隻的雙眼距離、每對的右眼距離（px，另附約 mm）。登入後發 8 小時有效的 token，不記住密碼。
+- **API 文件（Swagger）** <http://localhost:8000/docs>：按 **Authorize** 登入即可直接試用。
 
 | 功能 | 方法與路徑 | 回傳 |
 |---|---|---|
-| ① 量測 | `POST /v1/measure`（欄位 `image`） | JSON；最上方 `摘要` 為可直接閱讀的結果，其餘為完整細節 |
-| ② 視覺化 | `POST /v1/visualize`（欄位 `image`） | 標註好的 JPEG 圖片（在 /docs 頁面上會直接顯示） |
+| ① 量測 | `POST /v1/measure`（欄位 `image`） | JSON：`摘要`（可直接閱讀）+ 完整細節 |
+| ② 視覺化 | `POST /v1/visualize`（欄位 `image`） | 標註好的 JPEG |
 | 服務狀態 | `GET /health` | 不需登入 |
 
 ```bash
-# ① 量測
 curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://localhost:8000/v1/measure
-# ② 視覺化（存成圖片）
 curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://localhost:8000/v1/visualize -o result.jpg
 ```
 
-`/v1/measure` 回應（節錄）：
+`/v1/measure` 的 `摘要`（節錄；完整回應見 [`samples/json/api_measure_39769.json`](samples/json/api_measure_39769.json)）：
 
 ```json
 {
-  "摘要": {
-    "貓的數量": 2,
-    "每隻雙眼距離_px": [{"編號": 0, "可量測": true, "可信度": "中", "質心": 19.8, "keypoint": 21.3},
-                        {"編號": 1, "可量測": true, "可信度": "中", "質心": 26.1, "keypoint": 27.4}],
-    "兩兩右眼距離_px": [{"配對": "#0 – #1", "兩隻皆可量測": true, "可信度": "中", "質心": 293.6, "keypoint": 294.3}],
-    "每隻雙眼距離_mm": [{"編號": 0, "可量測": true, "質心": 26.9, "keypoint": 28.9},
-                        {"編號": 1, "可量測": true, "質心": 27.7, "keypoint": 29.0}],
-    "兩兩右眼距離_mm": [{"配對": "#0 – #1", "兩隻皆可量測": true, "質心": 414.2, "keypoint": 416.2}],
-    "mm 說明": "mm 為 Depth Pro 單目深度估計值（不需相機參數）；雙眼距離單張約 ±13%，右眼距離另含兩隻的相對深度誤差（未直接驗證）。像素值為主要結果。"
-  },
-  "metric": {"model": "Depth Pro (apple/DepthPro, commit 9e65e4d)", "focal_px": 731.6, "hfov_deg": 47.2,
-             "iod_mm_uncertainty": 0.13, "scale_uncertainty": 0.12},
-  "animals": [{
-    "id": 0, "det_score": 0.92, "box_xyxy": [12.2, 54.6, 317.9, 470.7], "mask_source": "sam2",
-    "outline": [[[x, y], "..."]],
-    "measurable": true, "confidence": "medium",
-    "gate_checks": {"eye_score": true, "nose_score": true, "resolution": true, "frontal": true, "eyes_in_own_mask": true},
-    "eyes": {"right": {"keypoint": [268.4, 107.1], "centroid": [268.0, 106.6], "eye_box_xyxy": [265, 102, 272, 112], "outline": ["..."]},
-             "left":  {"keypoint": [283.3, 122.2], "centroid": [282.1, 120.5], "eye_box_xyxy": [277, 116, 289, 126], "outline": ["..."]}},
-    "IOD_px": {"kp": 21.25, "centroid": 19.81},
-    "IOD_mm": {"kp": 28.90, "centroid": 26.87},
-    "head_depth_m": {"kp": 0.995, "centroid": 0.992}
-  }, "..."],
-  "right_eye_pairs": [{"a": 0, "b": 1, "both_measurable": true, "RR_px": {"kp": 294.28, "centroid": 293.57},
-                       "RR_mm": {"kp": 416.24, "centroid": 414.15}}]
+  "貓的數量": 2,
+  "每隻雙眼距離_px": [{"編號": 0, "可量測": true, "可信度": "中", "質心": 19.8, "keypoint": 21.3}, "..."],
+  "兩兩右眼距離_px": [{"配對": "#0 – #1", "兩隻皆可量測": true, "可信度": "中", "質心": 293.6, "keypoint": 294.3}],
+  "每隻雙眼距離_mm": [{"編號": 0, "可量測": true, "質心": 26.9, "keypoint": 28.9}, "..."],
+  "兩兩右眼距離_mm": [{"配對": "#0 – #1", "兩隻皆可量測": true, "質心": 414.2, "keypoint": 416.2}]
 }
 ```
 
-- 左右為**動物自己的**左右；單位以像素為主；建議採用 `centroid`（最終測試中較準，見 §7.2.6）。
-- `可信度` / `confidence`：雙眼距離（keypoint）≥ 30 px 為「高」（`high`）、20–30 px 為「中」（`medium`）；配對取兩隻中較低者（§7.2.5.4）。
-- `*_mm` 為**估計值**（Depth Pro；雙眼距離約 ±13%，R–R 誤差可能更大），驗證與限制見 [§7.3](#73-實驗-c公制距離深度估計)、[§9](#9-已知限制)。完整回應範例：`samples/json/api_measure_39769.json`。
-- `head_depth_m` = 貓頭到相機的估計距離（公尺）；`metric.focal_px` = 模型自估的焦距（像素）。
-- `outline` 是簡化後的多邊形（`cv2.approxPolyDP`），不是完整 mask。
-- `可量測` / `measurable` 為 false 的動物未通過可量測性閘門，**不應採用其量測值**。
-- 進階參數：`/v1/measure?flip_check=true` 同時做水平翻轉一致性檢查（時間約 ×2）。
+**讀結果的重點**：
+- 左右是**動物自己的**左右；以像素為主要結果，建議採用 `質心`（`centroid`，最終測試較準，§7.2.6）。
+- `可量測` = false：未通過可量測性閘門，**不要採用其數值**。
+- `可信度`：雙眼距離 ≥ 30 px 為「高」、20–30 px 為「中」；配對取兩隻中較低者（§7.2.5.4）。
+- `*_mm` 是 Depth Pro 的**估計值**（雙眼距離約 ±13%，右眼距離誤差可能更大；[§7.3](#73-實驗-c公制距離深度估計)）。
+- `?flip_check=true`：同時做水平翻轉一致性檢查（時間約 ×2）。
 
 ## 7. 消融實驗 (Ablation Study)
 
