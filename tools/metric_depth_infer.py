@@ -20,7 +20,8 @@ from tqdm import tqdm
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.environ.get("WY_ROOT", HERE)
-IMG_DIRS = ["data/coco/val_ge2", "data/coco/train_cat", "data/coco/train_sel", "data/coco/cand"]
+IMG_DIRS = ["data/coco/val_ge2", "data/coco/train_cat", "data/coco/train_sel", "data/coco/cand",
+            "data/coco/train_person"]
 
 
 def find_image(fname):
@@ -76,6 +77,7 @@ def main():
     ap.add_argument("--model", choices=["depthpro", "unidepth"], required=True)
     ap.add_argument("--json_dir", default=os.path.join(ROOT, "outputs/v3_cat/json"))
     ap.add_argument("--out", default=os.path.join(HERE, "outputs/metric_depth"))
+    ap.add_argument("--list", default="", help="改用圖片清單 CSV（欄位 split,image_id,file），例如人類瞳距實驗")
     ap.add_argument("--limit", type=int, default=0)
     a = ap.parse_args()
 
@@ -83,13 +85,17 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     run = {"depthpro": load_depthpro, "unidepth": load_unidepth}[a.model]()
 
-    files = sorted(glob.glob(os.path.join(a.json_dir, "*.json")))
+    if a.list:
+        import csv
+        files = [dict(split=r["split"], image_id=int(r["image_id"]), file=r["file"]) for r in csv.DictReader(open(a.list))]
+    else:
+        files = sorted(glob.glob(os.path.join(a.json_dir, "*.json")))
     if a.limit:
         files = files[:a.limit]
     rows = []
     with torch.inference_mode():
         for jf in tqdm(files, desc=a.model):
-            meta = json.load(open(jf))
+            meta = jf if isinstance(jf, dict) else json.load(open(jf))
             img = Image.open(find_image(meta["file"])).convert("RGB")
             W, H = img.size
             t = time.time()
