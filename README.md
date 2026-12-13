@@ -193,7 +193,7 @@ python tools/run_folder.py samples/images outputs/demo
 | 視覺化 | `POST /v1/visualize`（欄位 `image`） | 標註好的 JPEG |
 | 服務狀態 | `GET /health` | 不需登入 |
 
-眼睛座標、輪廓座標與像素距離都以 API 解碼後的影像為基準，影像尺寸見量測回應中的 `image.width` 和 `image.height`。預設接受的長邊上限為 2048 px。若在上傳前先縮圖，座標、像素距離和 20 px 的可量測門檻都以實際上傳的尺寸為準。
+眼睛座標、輪廓座標與像素距離都以 API 解碼後的影像為基準，影像尺寸見量測回應中的 `image.width` 和 `image.height`。上傳限制與網頁、Swagger 上的說明相同：只接受 JPEG / PNG（無法解碼時回傳 HTTP 400），預設影像長邊上限為 2048 px（超過時回傳 HTTP 413）。座標與像素距離以實際上傳的影像尺寸為準，先縮圖會影響輸出結果。
 
 ```bash
 curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://localhost:8000/v1/measure
