@@ -518,8 +518,8 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 
 | 模型 | 架構 | 授權 |
 |---|---|---|
-| **Depth Pro**（Apple, 2024） | 多尺度 ViT + 焦距估計 | 權重限研究用途 |
-| UniDepth v2（ETH, 2025） | ViT-L + 相機射線模組 | CC BY-NC 4.0 |
+| **Depth Pro**（Apple, 2024）[[18]](#參考文獻) | 多尺度 ViT + 焦距估計 | 權重限研究用途 |
+| UniDepth v2（ETH, 2025）[[19]](#參考文獻) | ViT-L + 相機射線模組 | CC BY-NC 4.0 |
 
 **表 29**　檢驗設計（通過條件在看結果前寫定）。只用 COCO train；測試資料不參與選擇。
 
@@ -721,3 +721,5 @@ P(u, v, Z) = \left( \frac{(u - c_x) Z}{f},\ \frac{(v - c_y) Z}{f},\ Z \right),
 15. Lin et al., [Microsoft COCO: Common Objects in Context](https://doi.org/10.1007/978-3-319-10602-1_48), ECCV, 2014.
 16. Abate et al., [Head Pose Estimation: An Extensive Survey on Recent Techniques and Applications](https://doi.org/10.1016/j.patcog.2022.108591), Pattern Recognition 127, 108591, 2022.
 17. Asperti & Filippini, [Deep Learning for Head Pose Estimation: A Survey](https://doi.org/10.1007/s42979-023-01796-z), SN Computer Science 4(4), 349, 2023.
+18. Bochkovskii et al., [Depth Pro: Sharp Monocular Metric Depth in Less Than a Second](https://arxiv.org/abs/2410.02073), ICLR, 2025.
+19. Piccinelli et al., [UniDepthV2: Universal Monocular Metric Depth Estimation Made Simpler](https://doi.org/10.1109/TPAMI.2025.3628473), IEEE TPAMI 48(3), 2026.
