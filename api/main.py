@@ -208,7 +208,7 @@ async def measure(image: UploadFile = IMG,
                                     "keypoint": r1(per[i]["IOD_kp_mm"])} for i, a in enumerate(animals)]
         summary["兩兩右眼距離_mm"] = [{"配對": f"#{p['a']} – #{p['b']}", "兩隻皆可量測": p["both_measurable"],
                                     "質心": r1(p["RR_centroid_mm"]), "keypoint": r1(p["RR_kp_mm"])} for p in pairs]
-        summary["mm 說明"] = (f"mm 為 Depth Pro 單目深度估計值（不需相機參數）；雙眼距離單張約 ±{mi['iod_mm_uncertainty']:.0%}，"
+        summary["mm 說明"] = (f"mm 為 Depth Pro 單目深度估計值（不需相機參數）；雙眼距離單張推算誤差約 ±{mi['iod_mm_uncertainty']:.0%}，"
                             "右眼距離另含兩隻的相對深度誤差（未直接驗證）。像素值為主要結果。")
     res = dict(摘要=summary,
                image=dict(width=W, height=H, filename=image.filename), species=P.SPECIES,
