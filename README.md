@@ -563,7 +563,7 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 *圖 9　貓的深度估計（貓沒有深度的真實值；固定亂數種子抽 4 張有 ≥ 2 隻可量測貓的圖）。框內為各貓的雙眼距離（毫米）、深度、焦距與兩隻的右眼距離。第 1 列兩模型焦距相近但深度差約 1.7 倍；第 3 列深度相同但焦距差 1.26 倍。*
 
 ![rr mm success cases](docs/figs/rr_mm_success_cases.jpg)
-*圖 10　以圖 7 的 4 個成功案例進行實際距離估測：右眼距離的像素值（左欄，ground truth vs 預測）與毫米估計（中、右欄）。點 A、B 為兩隻貓的右眼，黃線為右眼距離；框內為估出的右眼距離與兩隻貓各自的深度。貓沒有真實距離可對照，毫米值為估計值。*
+*圖 10　以圖 7 的 4 個成功案例進行實際距離估測。左欄：右眼距離的像素值（ground truth vs 預測）與像素誤差；中欄：Depth Pro（採用）；右欄：UniDepth v2，底圖為深度圖（亮 = 近）。點 A、B 為兩隻貓的右眼，黃線為右眼距離；框內為估出的右眼距離（cm）、兩隻貓各自的深度，以及兩者的深度差 Δ（前後相差多少，不是 A、B 的距離）。貓沒有真實距離可對照，距離值為估計值。*
 
 - **像素距離很準**：4 個案例的右眼距離像素誤差只有 0.1–2.3%。
 - **畫面上的距離不等於實際距離**：402473（第一列）、551815（第三列） 圖中的兩隻貓深度幾乎相同（差 1–2 cm），毫米值大致與像素成比例；413395（第二列）、555705（第四列） 的兩隻貓前後相差 32–38 cm，實際距離遠大於畫面上看起來的距離（555705 畫面上只有 112 px，估計約 33 cm）。所以右眼距離必須把兩隻貓各自反投影成 3D 才能換算。
@@ -704,20 +704,20 @@ P(u, v, Z) = \left( \frac{(u - c_x) Z}{f},\ \frac{(v - c_y) Z}{f},\ Z \right),
 
 ## 參考文獻
 
-1. ISO/IEC 19794-5:2005 / ISO/IEC 39794-5:2019, *Information technology — Biometric data interchange formats — Face image data*（雙眼距離要求的整理引自 [State of the Art of Quality Assessment of Facial Images](https://arxiv.org/abs/2211.08030), 2022）。
-2. [Peepers & Pixels: Human Recognition Accuracy on Low Resolution Faces](https://arxiv.org/abs/2503.20108), 2025.
-3. Li et al., [Face Recognition in Low Quality Images: A Survey](https://arxiv.org/abs/1805.11519), 2018.
-4. Kumar & Chellappa, [S2LD: Semi-Supervised Landmark Detection in Low-Resolution Images and Impact on Face Verification](https://openaccess.thecvf.com/content_CVPRW_2020/papers/w45/Kumar_S2LD_Semi-Supervised_Landmark_Detection_in_Low-Resolution_Images_and_Impact_on_CVPRW_2020_paper.pdf), CVPR Workshops 2020.
-5. COCO Consortium, [Keypoint Evaluation（OKS 定義與各關鍵點 σ）](https://cocodataset.org/#keypoints-eval).
-6. Yu et al., [AP-10K: A Benchmark for Animal Pose Estimation in the Wild](https://arxiv.org/abs/2108.12617), NeurIPS 2021 Datasets and Benchmarks.
-7. AP-10K 資料集設定（OKS σ，眼睛 = 0.025），MMPose：[`configs/_base_/datasets/ap10k.py`](https://github.com/open-mmlab/mmpose/blob/main/configs/_base_/datasets/ap10k.py).
-8. Kirillov et al., [Segment Anything](https://arxiv.org/abs/2304.02643), ICCV 2023.
-9. Ravi et al., [SAM 2: Segment Anything in Images and Videos](https://arxiv.org/abs/2408.00714), 2024.
-10. Xu et al., [ViTPose++: Vision Transformer for Generic Body Pose Estimation](https://arxiv.org/abs/2212.04246), TPAMI 2023.
-11. Cao et al., [Cross-Domain Adaptation for Animal Pose Estimation（Animal-Pose 資料集）](https://arxiv.org/abs/1908.05806), ICCV 2019.
-12. Kuznetsova et al., [The Open Images Dataset V4](https://arxiv.org/abs/1811.00982), IJCV 2020；使用 [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) 的實例分割標註。
-13. Cheng et al., [Mask2Former: Masked-attention Mask Transformer for Universal Image Segmentation](https://arxiv.org/abs/2112.01527), CVPR 2022.
-14. Ultralytics, [YOLO11](https://docs.ultralytics.com/models/yolo11/), 2024.
-15. Lin et al., [Microsoft COCO: Common Objects in Context](https://arxiv.org/abs/1405.0312), ECCV 2014.
-16. Abate, Bisogni, Castiglione & Nappi, [Head pose estimation: An extensive survey on recent techniques and applications](https://doi.org/10.1016/j.patcog.2022.108591), Pattern Recognition 127, 108591, 2022.
+1. Merkle et al., [State of the Art of Quality Assessment of Facial Images](https://arxiv.org/abs/2211.08030), arXiv:2211.08030, 2022.（整理 ISO/IEC 19794-5:2005 與 ISO/IEC 39794-5:2019 *Information technology — Biometric data interchange formats — Face image data* 對雙眼距離的要求）
+2. Merino et al., [Peepers & Pixels: Human Recognition Accuracy on Low Resolution Faces](https://arxiv.org/abs/2503.20108), arXiv:2503.20108, 2025.
+3. Li et al., [Face Recognition in Low Quality Images: A Survey](https://arxiv.org/abs/1805.11519), arXiv:1805.11519, 2018.
+4. Kumar & Chellappa, [S2LD: Semi-Supervised Landmark Detection in Low Resolution Images and Impact on Face Verification](https://doi.org/10.1109/CVPRW50498.2020.00387), CVPR Workshops, 2020.
+5. COCO Consortium, [Keypoint Evaluation（OKS 定義與各關鍵點 σ）](https://cocodataset.org/#keypoints-eval)（網頁）.
+6. Yu et al., [AP-10K: A Benchmark for Animal Pose Estimation in the Wild](https://arxiv.org/abs/2108.12617), NeurIPS Datasets and Benchmarks Track, 2021.
+7. AP-10K 資料集設定（OKS σ，眼睛 = 0.025），MMPose：[`configs/_base_/datasets/ap10k.py`](https://github.com/open-mmlab/mmpose/blob/main/configs/_base_/datasets/ap10k.py)（程式碼）.
+8. Kirillov et al., [Segment Anything](https://doi.org/10.1109/ICCV51070.2023.00371), ICCV, 2023.
+9. Ravi et al., [SAM 2: Segment Anything in Images and Videos](https://arxiv.org/abs/2408.00714), arXiv:2408.00714, 2024.
+10. Xu et al., [ViTPose++: Vision Transformer for Generic Body Pose Estimation](https://doi.org/10.1109/TPAMI.2023.3330016), IEEE TPAMI 46(2), 2024.
+11. Cao et al., [Cross-Domain Adaptation for Animal Pose Estimation](https://doi.org/10.1109/ICCV.2019.00959), ICCV, 2019.（Animal-Pose 資料集）
+12. Kuznetsova et al., [The Open Images Dataset V4: Unified Image Classification, Object Detection, and Visual Relationship Detection at Scale](https://doi.org/10.1007/s11263-020-01316-z), IJCV, 2020.（使用 [Open Images V7](https://storage.googleapis.com/openimages/web/index.html) 的實例分割標註）
+13. Cheng et al., [Masked-attention Mask Transformer for Universal Image Segmentation](https://doi.org/10.1109/CVPR52688.2022.00135), CVPR, 2022.（Mask2Former）
+14. Jocher & Qiu, [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics), version 11.0.0, 2024.（軟體，無正式論文；[文件](https://docs.ultralytics.com/models/yolo11/)）
+15. Lin et al., [Microsoft COCO: Common Objects in Context](https://doi.org/10.1007/978-3-319-10602-1_48), ECCV, 2014.
+16. Abate et al., [Head Pose Estimation: An Extensive Survey on Recent Techniques and Applications](https://doi.org/10.1016/j.patcog.2022.108591), Pattern Recognition 127, 108591, 2022.
 17. Asperti & Filippini, [Deep Learning for Head Pose Estimation: A Survey](https://doi.org/10.1007/s42979-023-01796-z), SN Computer Science 4(4), 349, 2023.
