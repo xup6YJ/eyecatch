@@ -587,7 +587,8 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 
 **最終結果**：最終版本（v3.1 + Depth Pro）的完整輸出範例，畫法與圖 1 相同（圖 11）。
 
-<img src="docs/figs/final_result_551815_mm.jpg" width="560" alt="最終結果：像素距離與估計的實際距離">
+<p align="center"><img src="docs/figs/final_result_551815_mm.jpg" width="560" alt="最終結果：像素距離與估計的實際距離"></p>
+
 *圖 11　最終結果範例（COCO val 551815，最終測試的成功案例之一）。彩色輪廓標示每隻貓的分割結果，黃色 + 與洋紅色 + 分別標示右眼和左眼的 mask 質心；IOD 為同一隻貓的雙眼距離，黃色 R–R 線為兩隻貓的右眼距離。距離標籤為「像素 ~ 估計的實際距離」：像素為主要量測結果，實際距離（mm / cm）由 Depth Pro 換算（雙眼距離推算誤差約 ±13%；右眼距離另含兩隻的相對深度誤差，未直接驗證）。A、B 標籤為可信度。*
 
 ---
