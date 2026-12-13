@@ -66,7 +66,7 @@ docker compose up --build
 
 ## 3. 系統架構
 
-![architecture](docs/architecture_v2.png)
+![architecture](docs/architecture_6steps.png)
 
 ### 3.1 各步驟與參數
 
