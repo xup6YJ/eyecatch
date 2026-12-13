@@ -164,6 +164,18 @@ def root():
     return FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "index.html"))
 
 
+EXAMPLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "examples")
+EXAMPLES = ("cat.jpg", "cat2.jpg")   # 網頁上「使用範例圖」的測試影像
+
+
+@app.get("/v1/examples/{name}", include_in_schema=False)
+def example_image(name: str):
+    """網頁上可直接選用的範例圖（只提供白名單內的檔案）"""
+    if name not in EXAMPLES:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "找不到範例圖")
+    return FileResponse(os.path.join(EXAMPLES_DIR, name), media_type="image/jpeg")
+
+
 @app.get("/v1/ui-config", include_in_schema=False)
 def ui_config():
     """登入頁要顯示的提示 (測試帳號與物種)"""
