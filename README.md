@@ -519,7 +519,7 @@ KS = \exp\left(-\frac{d^2}{2\,s^2\,\kappa^2}\right),\qquad \kappa = 2\sigma,\qua
 | 模型 | 架構 | 授權 |
 |---|---|---|
 | **Depth Pro**（Apple, 2024）[[18]](#參考文獻) | 多尺度 ViT + 焦距估計 | 權重限研究用途 |
-| UniDepth v2（ETH, 2025）[[19]](#參考文獻) | ViT-L + 相機射線模組 | CC BY-NC 4.0 |
+| UniDepth v2（ETH, 2026）[[19]](#參考文獻) | ViT-L + 相機射線模組 | CC BY-NC 4.0 |
 
 **表 29**　檢驗設計（通過條件在看結果前寫定）。只用 COCO train；測試資料不參與選擇。
 
