@@ -134,6 +134,7 @@ def report(A, P, tag):
             e = np.concatenate([S[f"{d}_eR"], S[f"{d}_eL"]])
             dd = S[f"{d}_iod_diff"]
             say(f"[{d:8s}] n={len(S)}: NME {e.mean():.3f} {boot(S, lambda X: np.r_[X[f'{d}_eR'], X[f'{d}_eL']].mean())}"
+                f" | 正規化眼睛位置誤差中位數 {np.median(e):.3f}"
                 f" | PCK@0.1 {np.mean(e <= .1):.1%} PCK@0.2 {np.mean(e <= .2):.1%} | 左右錯置 {S[f'{d}_swap'].mean():.1%}"
                 f" | IOD bias {S[f'{d}_iod_rel'].mean():+.1%} MAPE {S[f'{d}_iod_rel'].abs().mean():.1%} "
                 f"{boot(S, lambda X: X[f'{d}_iod_rel'].abs().mean())} | BA {dd.mean():+.2f} ± {1.96 * dd.std():.2f} px")
