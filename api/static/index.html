@@ -88,6 +88,7 @@
     <div id="drop">
       <div><b>點這裡選擇照片</b>，或把照片拖曳進來</div>
       <div style="margin-top:6px;font-size:13px" id="dropSub">JPEG / PNG，建議包含 2 隻以上的動物</div>
+      <div style="margin-top:4px;font-size:12px" id="dropLimit">影像長邊上限 2048 px；座標與像素距離以上傳的影像尺寸為準，先縮圖會影響輸出結果</div>
       <input id="file" type="file" accept="image/jpeg,image/png" class="hidden">
     </div>
     <div class="examples">
@@ -117,7 +118,7 @@
 
 <script>
 var token = sessionStorage.getItem("eyecatch_token");
-var cfg = { species_zh: "動物", demo_user: "demo", demo_password: "eyecatch-demo" };
+var cfg = { species_zh: "動物", demo_user: "demo", demo_password: "eyecatch-demo", max_side: 2048 };
 var chosen = null;
 var $ = function (id) { return document.getElementById(id); };
 
@@ -128,6 +129,7 @@ fetch("/v1/ui-config").then(function (r) { return r.json(); }).then(function (c)
   $("hintPass").textContent = c.demo_password;
   $("loginSub").textContent = "上傳多隻" + c.species_zh + "的照片，量測雙眼距離與右眼距離";
   $("dropSub").textContent = "JPEG / PNG，建議包含 2 隻以上的" + c.species_zh;
+  $("dropLimit").textContent = "影像長邊上限 " + c.max_side + " px；座標與像素距離以上傳的影像尺寸為準，先縮圖會影響輸出結果";
   $("iodTitle").textContent = "每隻" + c.species_zh + "的雙眼距離（像素）";
 }).catch(function () {});
 
@@ -163,7 +165,22 @@ $("logout").addEventListener("click", function () {
 function pick(f) {
   if (!f) return;
   if (!/^image\/(jpeg|png)$/.test(f.type)) { $("status").textContent = "請選擇 JPEG 或 PNG 圖片"; return; }
-  chosen = f; $("fname").textContent = f.name; $("run").disabled = false; $("status").textContent = "";
+  var url = URL.createObjectURL(f), im = new Image();
+  im.onload = function () {
+    URL.revokeObjectURL(url);
+    var side = Math.max(im.naturalWidth, im.naturalHeight);
+    if (side > cfg.max_side) {
+      chosen = null; $("run").disabled = true; $("fname").textContent = f.name;
+      $("status").textContent = "影像長邊 " + side + " px 超過上限 " + cfg.max_side + " px，請縮小後再上傳";
+      return;
+    }
+    accept(f, im.naturalWidth, im.naturalHeight);
+  };
+  im.onerror = function () { URL.revokeObjectURL(url); $("status").textContent = "無法讀取圖片（請上傳 JPEG / PNG）"; };
+  im.src = url;
+}
+function accept(f, w, h) {
+  chosen = f; $("fname").textContent = f.name + "（" + w + " × " + h + " px）"; $("run").disabled = false; $("status").textContent = "";
   Array.prototype.forEach.call(document.querySelectorAll(".ex"), function (b) { b.classList.toggle("sel", b.dataset.name === f.name && f.example); });
 }
 Array.prototype.forEach.call(document.querySelectorAll(".ex"), function (b) {

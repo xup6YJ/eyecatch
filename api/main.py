@@ -49,6 +49,11 @@ DESCRIPTION = f"""
 2. 展開下面任一個功能 → 選一張圖片 → **Execute**
 3. 想直接**看圖** → 用「② 視覺化」；要**數字** → 用「① 量測」
 
+### 上傳限制
+- 格式：**JPEG / PNG**（無法解碼時回傳 HTTP 400）
+- 影像長邊上限 **{MAX_SIDE} px**（超過時回傳 HTTP 413；可在 `.env` 以 `MAX_IMAGE_SIDE` 調整）
+- 眼睛座標、輪廓座標與像素距離都以**上傳的影像尺寸**為準；先縮圖會影響輸出結果
+
 ### 讀結果時注意
 - 左右 = **{ZH}自己的**左右（正面朝鏡頭時，牠的右眼在畫面左邊）
 - 每個距離給兩種眼睛中心：`centroid`（眼睛 mask 質心，**建議採用**）與 `kp`（keypoint）
@@ -58,7 +63,7 @@ DESCRIPTION = f"""
 """
 
 app = FastAPI(
-    title=f"EyeCatch：{ZH}眼睛量測 API", version="3.0", description=DESCRIPTION,
+    title=f"EyeCatch：{ZH}眼睛量測 API", version="3.1", description=DESCRIPTION,
     openapi_tags=[{"name": "功能"}, {"name": "系統"}],
     swagger_ui_parameters={
         "defaultModelsExpandDepth": -1,      # 隱藏底部 Schemas
@@ -179,7 +184,7 @@ def example_image(name: str):
 @app.get("/v1/ui-config", include_in_schema=False)
 def ui_config():
     """登入頁要顯示的提示 (測試帳號與物種)"""
-    return dict(species=P.SPECIES, species_zh=ZH, demo_user=API_USER, demo_password=API_PASSWORD)
+    return dict(species=P.SPECIES, species_zh=ZH, demo_user=API_USER, demo_password=API_PASSWORD, max_side=MAX_SIDE)
 
 
 @app.post("/v1/login", include_in_schema=False)
