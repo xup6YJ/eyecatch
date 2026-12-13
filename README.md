@@ -56,13 +56,13 @@ docker compose up --build
 | 類別 | 使用 |
 |---|---|
 | 語言 / 框架 | Python 3.11、PyTorch 2.4.1（CUDA 12.1） |
-| 動物偵測與實例分割 | Ultralytics **YOLO11x-seg** |
-| 輪廓精修、眼睛分割 | **SAM 2.1-L** |
-| 眼睛 / 鼻子定位 | **ViTPose++-H**，AP-10K 動物版輸出頭 |
-| 毫米估計 | **Depth Pro**（Apple；從單張照片估計深度與焦距） |
+| 動物偵測與實例分割 | Ultralytics **YOLO11x-seg** [[14]](#參考文獻) |
+| 輪廓精修、眼睛分割 | **SAM 2.1-L** [[9]](#參考文獻) |
+| 眼睛 / 鼻子定位 | **ViTPose++-H** [[10]](#參考文獻)，AP-10K 動物版輸出頭 [[6]](#參考文獻) |
+| 毫米估計 | **Depth Pro** [[18]](#參考文獻)（Apple；從單張照片估計深度與焦距） |
 | 評估 | pycocotools、NumPy、SciPy、pandas |
 | API / 部署 | FastAPI + Uvicorn（含網頁介面與 Swagger 文件）、Docker、docker compose |
-| 只用於比較實驗 | Mask2Former Swin-L、SAM ViT-H、UniDepth v2 |
+| 只用於比較實驗 | Mask2Former Swin-L [[13]](#參考文獻)、SAM ViT-H [[8]](#參考文獻)、UniDepth v2 [[19]](#參考文獻) |
 
 ## 3. 系統架構
 
@@ -144,6 +144,8 @@ python tools/run_folder.py samples/images outputs/demo
 | `METRIC` | `1` | 是否輸出毫米估計；`0` = 只輸出像素，也不下載 Depth Pro |
 | `API_USER` / `API_PASSWORD` / `API_KEY` | `demo` / `eyecatch-demo` / 空 | API 驗證 |
 | `MAX_IMAGE_SIDE` | `2048` | API 接受的影像長邊上限（像素）。超過時回傳 HTTP 413 |
+| `TOKEN_TTL_SEC` | `28800` | 網頁登入 token 的有效時間（秒），預設 8 小時 |
+| `FLIP` | `1` | 批次模式（`pipeline.py --all`）是否同時做左右翻轉一致性檢查；API 改用 `flip_check` 參數 |
 | `CUDA_VISIBLE_DEVICES` | `0` | 使用的 GPU |
 
 **表 6**　測試資料 CSV 範例（`samples/csv/`）。
@@ -191,6 +193,7 @@ python tools/run_folder.py samples/images outputs/demo
 |---|---|---|
 | 量測 | `POST /v1/measure`（欄位 `image`） | JSON：`摘要` + 完整細節 |
 | 視覺化 | `POST /v1/visualize`（欄位 `image`） | 標註好的 JPEG |
+| 網頁登入 | `POST /v1/login`（JSON：`username`、`password`） | token（有效 8 小時），之後以 `Authorization: Bearer <token>` 呼叫上述功能；網頁介面使用，不列在 Swagger |
 | 服務狀態 | `GET /health` | 不需登入 |
 
 眼睛座標、輪廓座標與像素距離都以 API 解碼後的影像為基準，影像尺寸見量測回應中的 `image.width` 和 `image.height`。上傳限制與網頁、Swagger 上的說明相同：只接受 JPEG / PNG（無法解碼時回傳 HTTP 400），預設影像長邊上限為 2048 px（超過時回傳 HTTP 413）。座標與像素距離以實際上傳的影像尺寸為準，先縮圖會影響輸出結果。
@@ -236,8 +239,8 @@ curl -u demo:eyecatch-demo -F image=@samples/images/000000039769.jpg http://loca
 
 **比較對象**：YOLO11x-seg 與 Mask2Former（兩種偵測器），各自加或不加 SAM 2.1 精修，共 4 種組合。
 
-**資料**：兩個偵測器都以 COCO train 訓練，所以不能用 COCO train 評估。
-- **主要資料**：Open Images V7 的貓 500 張、573 隻（與 COCO 無關，三個模型都沒看過），只取每隻貓都有輪廓 ground truth 的圖，縮到與 COCO 相同的長邊 640 px。
+**資料**：兩個偵測器都以 COCO [[15]](#參考文獻) train 訓練，所以不能用 COCO train 評估。
+- **主要資料**：Open Images V7 [[12]](#參考文獻) 的貓 500 張、573 隻（與 COCO 無關，三個模型都沒看過），只取每隻貓都有輪廓 ground truth 的圖，縮到與 COCO 相同的長邊 640 px。
 - **參考**：COCO val 的羊（47 張、336 隻，實例數多）。
 - **驗證測試**：COCO val 的貓（17 張，為測試資料，只做驗證）。
 
@@ -367,7 +370,7 @@ c = \frac{1}{|M|} \sum_{(x,\,y) \in M} (x,\, y)
 
 貓側臉、太遠或被擋住時，模型仍會「猜」出看不到的眼睛，而且給高信心分數，所以要先判斷這隻能不能量。
 
-**表 19**　閘門的 5 個條件，以及各條件在 COCO train（1111 隻）擋下的貓數（一隻可能被多個條件擋下）。
+**表 19**　閘門的 5 個條件（第一列含眼睛、鼻子兩個信心條件），以及各條件在 COCO train（1111 隻）擋下的貓數（一隻可能被多個條件擋下）。
 
 | 條件 | 擋什麼 | 擋下 |
 |---|---|---|
