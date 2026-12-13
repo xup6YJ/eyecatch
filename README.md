@@ -367,7 +367,7 @@ c = \frac{1}{|M|} \sum_{(x,\,y) \in M} (x,\, y)
 | 正面度 ≥ 0.9 | 側臉 | 414 隻 |
 | 雙眼都在自己的輪廓內 | 眼睛點到後面另一隻貓的臉上 | 64 隻 |
 
-**正面度**：側臉時雙眼距離會變短（頭轉 30° 約短 13%），量得再準也無法和正臉比較。以眼、鼻的幾何比例估計臉的朝向是頭部姿態估計的經典做法 [[16]](#參考文獻)[[17]](#參考文獻)；人臉影像標準也要求正面（左右轉動約 ±5° 內）[[1]](#參考文獻)。定義為：
+**正面度**：側臉時雙眼距離會變短（頭轉 30° 約短 13%），量得再準也無法和正臉比較。以臉部特徵點（眼、鼻）的幾何關係估計臉的朝向，是頭部姿態估計的一類方法（近年綜述見 [[16]](#參考文獻)[[17]](#參考文獻)）；人臉影像標準也要求正面（左右轉動約 ±5° 內）[[1]](#參考文獻)。定義為：
 
 ```math
 \text{正面度} = \frac{\text{IOD}}{\tfrac{1}{2}\left(\lVert L - N \rVert + \lVert R - N \rVert\right)}
@@ -719,5 +719,5 @@ P(u, v, Z) = \left( \frac{(u - c_x) Z}{f},\ \frac{(v - c_y) Z}{f},\ Z \right),
 13. Cheng et al., [Mask2Former: Masked-attention Mask Transformer for Universal Image Segmentation](https://arxiv.org/abs/2112.01527), CVPR 2022.
 14. Ultralytics, [YOLO11](https://docs.ultralytics.com/models/yolo11/), 2024.
 15. Lin et al., [Microsoft COCO: Common Objects in Context](https://arxiv.org/abs/1405.0312), ECCV 2014.
-16. Gee & Cipolla, [Determining the gaze of faces in images](https://doi.org/10.1016/0262-8856(94)90039-6), Image and Vision Computing 12(10), 1994.
-17. Murphy-Chutorian & Trivedi, [Head Pose Estimation in Computer Vision: A Survey](https://doi.org/10.1109/TPAMI.2008.106), IEEE TPAMI 31(4), 2009.
+16. Abate, Bisogni, Castiglione & Nappi, [Head pose estimation: An extensive survey on recent techniques and applications](https://doi.org/10.1016/j.patcog.2022.108591), Pattern Recognition 127, 108591, 2022.
+17. Asperti & Filippini, [Deep Learning for Head Pose Estimation: A Survey](https://doi.org/10.1007/s42979-023-01796-z), SN Computer Science 4(4), 349, 2023.
