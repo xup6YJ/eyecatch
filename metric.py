@@ -1,5 +1,5 @@
 """
-公制距離（mm）估計 —— 疊加在 pipeline.py 的 pixel 量測之上；不修改凍結的 pipeline.py（v3.1，sha256 d58983eb1bc1）
+公制距離（mm）估計 —— 疊加在 pipeline.py 的 pixel 量測之上；不修改凍結的 pipeline.py（v3.1，sha256 262b6133e885）
 
 方法（選擇與驗證見 README §7.3）：
   Depth Pro（Apple）由單張影像同時估「度量深度 Z（公尺）」與「焦距 f（px）」；COCO 圖沒有 EXIF，一律由模型自估。

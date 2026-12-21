@@ -1,10 +1,17 @@
-"""EyeCatch REST API — 包裝 pipeline.py (v3)
+"""EyeCatch REST API — 包裝 pipeline.py (v3.1) 與 metric.py
 
-啟動:  uvicorn api.main:app --host 0.0.0.0 --port 8000
-頁面:  http://localhost:8000/docs  (Swagger UI; 頁首即顯示測試帳號)
-驗證:  HTTP Basic (API_USER / API_PASSWORD); 若設定 API_KEY 則另可用 header `X-API-Key`
+啟動:  uvicorn api.main:app --host 0.0.0.0 --port 8000（Docker 由 scripts/docker-entrypoint.sh 執行這行）
+頁面:  http://localhost:8000/      網頁介面（登入 → 上傳 → 結果）
+       http://localhost:8000/docs  Swagger UI（給開發者；頁首即顯示測試帳號）
+驗證:  三種擇一 —— ① 網頁：POST /v1/login 換 Bearer token（TOKEN_TTL_SEC 秒後失效）
+                   ② HTTP Basic（API_USER / API_PASSWORD）  ③ 若設定 API_KEY，header `X-API-Key`
 設定:  SPECIES / REFINE / FLIP 等由環境變數讀取 (見 .env.example), 於 import pipeline 時生效
 公制:  METRIC=1 (預設) 時另以 Depth Pro 估計 mm (metric.py; 驗證見 README §7.3)
+
+推論流程（/v1/measure、/v1/visualize 共用）:
+  _read() 解碼與檢查 → [lock] P.process() → P.measure() → MM.add_mm() → 組 JSON / 畫圖
+已知限制: 兩個推論 endpoint 宣告為 async def，但推論是同步的 GPU 運算 → 推論期間 event loop 被佔住，
+          其他請求（含 /health、登入）要等推論結束。改法：改成一般 def（FastAPI 會丟到 threadpool），lock 保留。
 """
 import os, sys, secrets, tempfile, threading, time
 from typing import Optional
@@ -18,6 +25,7 @@ from fastapi.security import APIKeyHeader, HTTPBasic, HTTPBasicCredentials
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 import torch  # noqa: E402
+# 在載入模型前先檢查 GPU：沒有就直接結束，避免白白下載、載入數 GB 的模型
 if not torch.cuda.is_available():  # 沒有 GPU 就不啟動 (pipeline 以 CUDA 執行; 見 README「系統需求」)
     raise SystemExit("\n錯誤：找不到可用的 NVIDIA GPU，EyeCatch 無法執行。\n"
                      "ERROR: no usable NVIDIA GPU found. EyeCatch requires a CUDA GPU.\n"
@@ -25,14 +33,16 @@ if not torch.cuda.is_available():  # 沒有 GPU 就不啟動 (pipeline 以 CUDA 
 
 import pipeline as P  # noqa: E402  (載入 YOLO / ViTPose / SAM2, 約數十秒)
 import metric as MM  # noqa: E402  (公制估計; METRIC=0 時不載入)
-MM.load()
+MM.load()                          # 啟動時就載入 Depth Pro，避免第一個請求特別慢
 
+# ---------------- 設定（環境變數，見 .env.example）----------------
 API_USER = os.environ.get("API_USER", "demo")
 API_PASSWORD = os.environ.get("API_PASSWORD", "eyecatch-demo")
 API_KEY = os.environ.get("API_KEY", "")
-MAX_SIDE = int(os.environ.get("MAX_IMAGE_SIDE", "2048"))
+MAX_SIDE = int(os.environ.get("MAX_IMAGE_SIDE", "2048"))   # 上傳影像長邊上限（px），超過回 413
 ZH = {"cat": "貓", "sheep": "羊", "dog": "狗"}.get(P.SPECIES, P.SPECIES)
 
+# Swagger 頁首的說明（Markdown）；給使用者看的使用方式與讀結果的注意事項
 DESCRIPTION = f"""
 上傳一張有多隻**{ZH}**的照片 → 回傳每隻的**輪廓、眼睛**、**雙眼距離**，以及任兩隻之間的**右眼距離**。
 單位以**像素**為主；另附 **mm 估計值**（Depth Pro 單目深度估計，雙眼距離推算誤差約 ±13%，見 README §7.3 與 §9 限制）。
@@ -72,12 +82,17 @@ app = FastAPI(
         "displayRequestDuration": True,
     },
 )
+# ---------------- 認證 ----------------
+# auto_error=False：沒帶帳密時不由 FastAPI 自動回 401，交給下面的 auth() 統一判斷（才能同時接受 token / Basic / API key）
 _basic = HTTPBasic(auto_error=False, description=f"測試帳號 {API_USER} / {API_PASSWORD}")
 _key = APIKeyHeader(name="X-API-Key", auto_error=False)
-_lock = threading.Lock()          # SAM2Predictor 持有影像特徵狀態, 推論需序列化
+# SAM2Predictor 持有影像特徵狀態（set_image 存在物件裡）→ 兩個推論交錯會互相覆蓋，推論需序列化。
+# 註：目前 endpoint 是 async def，推論本來就不會交錯；改成 def（threadpool）之後這個 lock 才真正必要。
+_lock = threading.Lock()
 
 
 def _check_basic(cred):
+    """HTTP Basic 帳密是否正確；compare_digest 為固定時間比較，避免以回應時間猜密碼（timing attack）"""
     return bool(cred) and secrets.compare_digest(cred.username, API_USER) and secrets.compare_digest(cred.password, API_PASSWORD)
 
 
@@ -89,10 +104,11 @@ def _deny():
 
 # 網頁登入: /v1/login 驗證帳密後發一次性 token (記憶體保存, TOKEN_TTL 秒後失效); 網頁之後以 Bearer token 呼叫
 TOKEN_TTL = int(os.environ.get("TOKEN_TTL_SEC", str(8 * 3600)))
-_tokens = {}                       # token -> (username, expiry)
+_tokens = {}                       # token -> (username, expiry)；只存在本行程記憶體：重啟即失效，多 worker 不共享
 
 
 def _check_bearer(request: Request):
+    """從 Authorization: Bearer <token> 取出使用者名稱；沒帶、不存在或過期回傳 None"""
     h = request.headers.get("authorization", "")
     if not h.lower().startswith("bearer "):
         return None
@@ -102,6 +118,8 @@ def _check_bearer(request: Request):
     return None
 
 
+# auth()：受保護 endpoint 的依賴（Depends(auth)）。依序檢查 API key → Bearer token → HTTP Basic，都不過就 401。
+# 分兩個版本定義：參數裡有 Security(_key) 時 Swagger 才會顯示 API Key 輸入欄，所以沒設定 API_KEY 時不放這個參數。
 if API_KEY:                        # 有設定 API_KEY 才在 Swagger 顯示 API Key 登入
     def auth(request: Request, cred: Optional[HTTPBasicCredentials] = Security(_basic), key: Optional[str] = Security(_key)):
         if key and secrets.compare_digest(key, API_KEY):
@@ -114,8 +132,12 @@ else:
         return u or (cred.username if _check_basic(cred) else _deny())
 
 
+# ---------------- 輸出格式 ----------------
 def polygon(mask, eps_ratio=0.003):
-    """輪廓 mask → 簡化多邊形 (外輪廓, 由大到小)"""
+    """輪廓 mask → 簡化多邊形 (外輪廓, 由大到小)
+
+    回傳 JSON 不放整張 mask（太大），改放多邊形頂點。approxPolyDP 容許誤差 = 0.3% 周長；面積 < 20 px 的碎塊略過。
+    """
     cs, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     out = []
     for c in sorted(cs, key=cv2.contourArea, reverse=True):
@@ -127,10 +149,12 @@ def polygon(mask, eps_ratio=0.003):
 
 
 def r1(v):
+    """四捨五入到小數 1 位（摘要用）；None 照樣回傳 None"""
     return None if v is None else round(float(v), 1)
 
 
 def animal_json(i, a, per):
+    """一隻動物的完整輸出：輪廓、眼睛（keypoint、質心、眼睛框與輪廓）、閘門各條件、IOD（px / mm）、頭部深度"""
     eyes = {}
     for s, e in a["eyes"].items():
         eyes[s] = dict(keypoint=e["kp"], keypoint_score=e["kp_score"], centroid=e.get("centroid"),
@@ -146,6 +170,7 @@ def animal_json(i, a, per):
 
 
 async def _read(image: UploadFile):
+    """讀取上傳檔並解碼成 BGR；不是圖片回 400，長邊超過 MAX_SIDE 回 413（在推論前就擋下）"""
     bgr = cv2.imdecode(np.frombuffer(await image.read(), np.uint8), cv2.IMREAD_COLOR)
     if bgr is None:
         raise HTTPException(400, "無法讀取圖片（請上傳 JPEG / PNG）")
@@ -158,11 +183,12 @@ IMG = File(..., description="照片（JPEG / PNG）")
 CONF_ZH = {"high": "高", "medium": "中"}       # 可信度：依雙眼距離分級（README §7.2.3）
 
 
-class Login(BaseModel):
+class Login(BaseModel):            # POST /v1/login 的 JSON body
     username: str
     password: str
 
 
+# ---------------- 網頁用的 endpoint（include_in_schema=False：不顯示在 Swagger）----------------
 @app.get("/", include_in_schema=False)
 def root():
     """網頁介面: 登入頁 → 上傳量測頁 (api/static/index.html)"""
@@ -189,6 +215,7 @@ def ui_config():
 
 @app.post("/v1/login", include_in_schema=False)
 def login(body: Login):
+    """網頁登入：帳密正確 → 發一個隨機 token（有效 TOKEN_TTL 秒）；順便清掉已過期的 token"""
     if not (secrets.compare_digest(body.username, API_USER) and secrets.compare_digest(body.password, API_PASSWORD)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "帳號或密碼錯誤")
     now = time.time()
@@ -199,20 +226,24 @@ def login(body: Login):
     return dict(token=tok, expires_in=TOKEN_TTL)
 
 
+# ---------------- 功能 endpoint（需登入）----------------
 @app.post("/v1/measure", tags=["功能"], dependencies=[Depends(auth)],
           summary="① 量測：上傳照片 → 雙眼距離、右眼距離（JSON）",
           description="回傳最上方的 `摘要` 是可直接閱讀的結果；`animals` / `right_eye_pairs` 為完整細節"
                       "（輪廓多邊形、眼睛框、keypoint 與質心座標、閘門各條件）。")
 async def measure(image: UploadFile = IMG,
                   flip_check: bool = Query(False, description="進階：同時做水平翻轉一致性檢查（時間約 ×2）")):
-    bgr = await _read(image)
+    """量測：回傳 JSON。最上方「摘要」給人看，其餘欄位是完整細節（座標、閘門、兩種眼睛中心）"""
+    bgr = await _read(image)                    # await：等上傳資料時會讓出 event loop
     H, W = bgr.shape[:2]
     t0 = time.perf_counter()
-    with _lock:
-        animals = P.process(bgr)
-        per, pairs = P.measure(animals)
-        mi = MM.add_mm(bgr, animals, per, pairs)
+    with _lock:                                 # 以下為同步 GPU 運算，執行期間不會讓出 event loop（見檔頭「已知限制」）
+        animals = P.process(bgr)                # 偵測、輪廓、keypoint、閘門、眼睛分割
+        per, pairs = P.measure(animals)         # 像素距離
+        mi = MM.add_mm(bgr, animals, per, pairs)    # 就地加入 mm 欄位；METRIC=0 時回傳 None
+        # 選用：翻轉一致性只附加在輸出，不影響任何量測值
         fc = P.flip_check(animals, P.process(np.ascontiguousarray(bgr[:, ::-1])), W) if flip_check else None
+    # 摘要：中文欄位、四捨五入，所有動物都列出（含未通過閘門者，以「可量測」標示）
     summary = {
         f"{ZH}的數量": len(animals),
         "每隻雙眼距離_px": [{"編號": i, "可量測": a["measurable"], "可信度": CONF_ZH.get(per[i].get("confidence")), "質心": r1(per[i]["IOD_centroid_px"]),
@@ -227,6 +258,7 @@ async def measure(image: UploadFile = IMG,
                                     "質心": r1(p["RR_centroid_mm"]), "keypoint": r1(p["RR_kp_mm"])} for p in pairs]
         summary["mm 說明"] = (f"mm 為 Depth Pro 單目深度估計值（不需相機參數）；雙眼距離單張推算誤差約 ±{mi['iod_mm_uncertainty']:.0%}，"
                             "右眼距離另含兩隻的相對深度誤差（未直接驗證）。像素值為主要結果。")
+    # 完整輸出：conventions 說明單位與左右定義；animals / right_eye_pairs 是機器讀取用的細節
     res = dict(摘要=summary,
                image=dict(width=W, height=H, filename=image.filename), species=P.SPECIES,
                conventions=dict(units="pixel (primary); *_mm = monocular metric-depth estimate" if mi else "pixel",
@@ -251,11 +283,13 @@ async def measure(image: UploadFile = IMG,
                       "灰色眼睛 = 未通過可量測性檢查。",
           response_class=Response, responses={200: {"content": {"image/jpeg": {}}, "description": "標註後的 JPEG"}})
 async def visualize(image: UploadFile = IMG):
+    """視覺化：推論流程同 /v1/measure，但回傳標註好的 JPEG"""
     bgr = await _read(image)
     with _lock:
         animals = P.process(bgr)
         per, pairs = P.measure(animals)
         MM.add_mm(bgr, animals, per, pairs)
+    # draw() / annotate() 是寫檔介面 → 先寫到暫存檔再讀回 bytes（with 結束時自動刪除）
     with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
         P.draw(bgr, animals, per, pairs, f.name)
         MM.annotate(f.name, animals, per, pairs)
@@ -265,6 +299,7 @@ async def visualize(image: UploadFile = IMG):
 
 @app.get("/health", tags=["系統"], summary="服務狀態（不需登入）")
 def health():
+    """健康檢查（Docker HEALTHCHECK 使用）：回傳目前的物種與主要設定"""
     return dict(status="ok", species=P.SPECIES, refine=P.REFINE, eye_box_half_iod=P.EYE_HALF,
                 det_conf=P.DET_CONF, device=P.DEV, metric_mm=MM.ENABLED,
                 metric_model=MM.MODEL_NAME if MM.ENABLED else None)
