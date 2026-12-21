@@ -65,14 +65,23 @@ def _disk_median(depth, cx, cy, r, mask=None):
 
 
 def add_mm(bgr, animals, per, pairs):
-    """在 pipeline.measure() 的輸出上加入 mm 欄位（就地修改 per / pairs），並回傳影像層級資訊。"""
+    """在 pipeline.measure() 的輸出上加入 mm 欄位（就地修改 per / pairs），並回傳影像層級資訊。
+
+    新增欄位（kp / centroid 兩種眼睛中心各一份，缺點或缺深度即為 None）：
+      per[i]:  IOD_{how}_mm、Z_head_{how}_m（頭部深度，公尺）
+      pairs:   RR_{how}_mm
+    不看閘門：未通過閘門者也照算，是否採用由呼叫端依 measurable / both_measurable 決定（同 measure()）。
+    METRIC=0 時不做任何事，回傳 None。
+    """
     if not ENABLED:
         return None
     load()
-    depth, f = depth_and_focal(bgr)
+    depth, f = depth_and_focal(bgr)                  # 整張圖一次推論：公制深度圖（公尺）+ 模型自估焦距（px）
     H, W = depth.shape
-    c = np.array([W / 2, H / 2])
-    heads = {}
+    c = np.array([W / 2, H / 2])                     # 主點假設在影像中心
+    heads = {}                                       # (動物編號, 定義) → Z_head，供下面 R–R 反投影共用
+
+    # ① 每隻：雙眼共用一個頭部深度（各眼各取 Z 會讓 IOD 高估約 12%，README §7.3）
     for i, a in enumerate(animals):
         for how in DEFS:
             L, R = a["eyes"]["left"].get(how), a["eyes"]["right"].get(how)
@@ -80,11 +89,16 @@ def add_mm(bgr, animals, per, pairs):
             if L and R:
                 L, R = np.asarray(L, float), np.asarray(R, float)
                 iod = float(np.linalg.norm(L - R))
+                # 頭部深度 = 雙眼中點為圓心、半徑 Z_RADIUS·IOD 的圓 ∩ 自身輪廓 的深度中位數（避開背景與前方另一隻）
                 Z = _disk_median(depth, *((L + R) / 2), Z_RADIUS * iod, a["mask"])
+                # 針孔模型：實際長度 = 像素長度 · Z / f；假設 IOD 與影像平面平行（側臉由閘門正面度擋掉）
                 iod_mm = iod * Z / f * 1000 if Z else None
             per[i][f"IOD_{how}_mm"] = iod_mm
             per[i][f"Z_head_{how}_m"] = Z
             heads[(i, how)] = Z
+
+    # ② 每對：右眼反投影成相機座標 3D 點 P = ((u−cx)·Z/f, (v−cy)·Z/f, Z)，取歐氏距離
+    #    與 IOD 不同，兩隻前後的深度差也算進去；深度用各自的 Z_head（不是右眼單點深度）
     for pr in pairs:
         for how in DEFS:
             pts = []
@@ -93,6 +107,8 @@ def add_mm(bgr, animals, per, pairs):
                 pts.append(None if (e is None or Z is None) else
                            np.r_[(np.asarray(e, float) - c) * Z / f, Z])
             pr[f"RR_{how}_mm"] = float(np.linalg.norm(pts[0] - pts[1]) * 1000) if all(p is not None for p in pts) else None
+
+    # ③ 影像層級資訊：焦距、水平視角（檢查焦距估計是否合理用）與不確定度常數
     return dict(model=MODEL_NAME, focal_px=f, hfov_deg=float(np.degrees(2 * np.arctan(W / 2 / f))),
                 iod_mm_uncertainty=IOD_UNCERTAINTY, scale_uncertainty=SCALE_UNCERTAINTY)
 
